@@ -6,9 +6,11 @@ Dock flutuante para Windows. A versão nativa usa C# e WPF. A demo em HTML, CSS 
 
 ## Dock nativo
 
-Passe o mouse pelos ícones para ampliar o item em foco e deslocar os vizinhos. Clique para abrir ou restaurar o Explorador, o navegador, o Bloco de Notas ou a Calculadora. Quando houver várias janelas do mesmo app, o dock abre um menu para escolher qual trazer para frente.
+Passe o mouse pelos ícones para ampliar o item em foco e deslocar os vizinhos. O dock usa ícones do Windows e acrescenta os apps com janelas abertas ao lado dos atalhos fixos do Explorador, do navegador, do Bloco de Notas e da Calculadora.
 
-O botão **Janelas** lista as outras janelas abertas e traz a opção **Fechar Íris Dock**. Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O dock aparece acima da barra de tarefas no monitor principal e respeita a preferência de animações do Windows.
+Clique no ícone do app ativo para minimizar a janela. Clique de novo para restaurá-la. Quando o Windows disponibiliza a miniatura, o Íris anima a imagem da janela real entre o desktop e o ícone. O efeito também reage aos eventos de minimizar e restaurar do Windows e respeita a preferência de animações do sistema. Quando houver várias janelas do mesmo app, o dock oferece um menu para escolher qual trazer para frente.
+
+Um traço indica o app ativo, e os pontos indicam os outros apps abertos. No menu **Janelas**, use **Reservar espaço para o dock** para deixar uma faixa livre no monitor principal. A reserva vale durante a sessão e é liberada ao sair pelo mesmo menu. **Configurações da barra do Windows** abre a opção do sistema para ocultar automaticamente a barra original.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 

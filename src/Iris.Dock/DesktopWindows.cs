@@ -1,12 +1,17 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
 
 namespace Iris.Dock;
 
-internal sealed record DesktopWindow(nint Handle, string Title, string WindowClass, IReadOnlySet<string> Processes)
+internal sealed record DesktopWindow(
+    nint Handle, string Title, string WindowClass, IReadOnlySet<string> Processes,
+    string MainProcess, string? Executable, string? AppId)
 {
     public bool HasProcess(string name) => Processes.Contains(name);
+    public string AppKey => AppId ?? Executable ?? MainProcess;
 }
 
 internal sealed record DesktopSnapshot(nint Foreground, IReadOnlyList<DesktopWindow> Windows);
@@ -18,35 +23,42 @@ internal static class DesktopWindows
     private const int AppWindow = 0x40000;
     private const uint WindowOwner = 4;
     private const int Cloaked = 14;
+    private const int ExtendedFrameBounds = 9;
     private const int Restore = 9;
+    private const int Minimize = 6;
+    private static readonly Dictionary<nint, (uint Pid, string? AppId)> IdsByWindow = [];
 
     public static DesktopSnapshot Capture()
     {
         var foreground = GetAncestor(GetForegroundWindow(), 2);
         var windows = new List<DesktopWindow>();
-        var namesByPid = new Dictionary<uint, string?>();
+        var processesByPid = new Dictionary<uint, (string Name, string? Path)?>();
 
-        string? ProcessName(nint handle)
+        (string Name, string? Path)? FindProcess(nint handle)
         {
             GetWindowThreadProcessId(handle, out var pid);
             if (pid == 0 || pid == (uint)Environment.ProcessId)
                 return null;
 
-            if (namesByPid.TryGetValue(pid, out var name))
-                return name;
+            if (processesByPid.TryGetValue(pid, out var details))
+                return details;
 
             try
             {
                 using var process = Process.GetProcessById((int)pid);
-                name = process.ProcessName;
+                var name = process.ProcessName;
+                string? path = null;
+                try { path = process.MainModule?.FileName; }
+                catch (Exception e) when (e is Win32Exception or InvalidOperationException) { }
+                details = (name, path);
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                name = null;
+                details = null;
             }
 
-            namesByPid.Add(pid, name);
-            return name;
+            processesByPid.Add(pid, details);
+            return details;
         }
 
         EnumWindows((handle, _) =>
@@ -63,32 +75,71 @@ internal static class DesktopWindows
             if (GetWindowText(handle, title, title.Capacity) == 0 || string.IsNullOrWhiteSpace(title.ToString()))
                 return true;
 
-            var process = ProcessName(handle);
-            if (process is null)
+            if (FindProcess(handle) is not { } process)
                 return true;
 
             var windowClass = new StringBuilder(128);
             GetClassName(handle, windowClass, windowClass.Capacity);
             var className = windowClass.ToString();
-            var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { process };
+            var main = process;
+            var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { process.Name };
             if (className == "ApplicationFrameWindow")
             {
                 EnumChildWindows(handle, (child, _) =>
                 {
-                    if (ProcessName(child) is { } childProcess)
-                        processes.Add(childProcess);
+                    if (FindProcess(child) is { } childProcess && processes.Add(childProcess.Name) && main == process)
+                        main = childProcess;
                     return true;
                 }, 0);
             }
 
-            windows.Add(new DesktopWindow(handle, title.ToString(), className, processes));
+            GetWindowThreadProcessId(handle, out var pid);
+            if (!IdsByWindow.TryGetValue(handle, out var id) || id.Pid != pid)
+            {
+                id = (pid, ShellIcons.ReadAppId(handle));
+                IdsByWindow[handle] = id;
+            }
+            windows.Add(new DesktopWindow(handle, title.ToString(), className, processes, main.Name, main.Path, id.AppId));
             return true;
         }, 0);
 
+        var handles = windows.Select(window => window.Handle).ToHashSet();
+        foreach (var handle in IdsByWindow.Keys.Where(handle => !handles.Contains(handle)).ToArray())
+            IdsByWindow.Remove(handle);
         return new DesktopSnapshot(foreground, windows);
     }
 
     public static bool Exists(nint handle) => IsWindow(handle);
+    public static bool IsMinimized(nint handle) => IsIconic(handle);
+    public static bool MinimizeWindow(nint handle) => Exists(handle) && ShowWindowAsync(handle, Minimize);
+    public static nint Foreground => GetAncestor(GetForegroundWindow(), 2);
+
+    public static Rect VisualBounds(nint handle)
+    {
+        if (!IsWindow(handle) || IsIconic(handle))
+            return Rect.Empty;
+
+        if (DwmGetWindowRect(handle, ExtendedFrameBounds, out var rect, Marshal.SizeOf<NativeRect>()) != 0 &&
+            !GetWindowRect(handle, out rect))
+            return Rect.Empty;
+        return rect.ToRect();
+    }
+
+    public static Rect RestoreBounds(nint handle)
+    {
+        var placement = new WindowPlacement { Length = Marshal.SizeOf<WindowPlacement>() };
+        if (!GetWindowPlacement(handle, ref placement))
+            return Rect.Empty;
+
+        var bounds = placement.Normal.ToRect();
+        if (bounds.IsEmpty || (GetWindowLong(handle, ExtendedStyle) & ToolWindow) != 0)
+            return bounds;
+
+        var monitor = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (GetMonitorInfo(MonitorFromWindow(handle, 2), ref monitor))
+            bounds.Offset(monitor.Work.Left - monitor.Monitor.Left, monitor.Work.Top - monitor.Monitor.Top);
+        return bounds;
+    }
 
     public static bool IsForeground(nint handle) => GetAncestor(GetForegroundWindow(), 2) == handle;
 
@@ -152,4 +203,43 @@ internal static class DesktopWindows
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint handle, int attribute, out int value, int size);
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    private static extern int DwmGetWindowRect(nint handle, int attribute, out NativeRect value, int size);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint handle, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowPlacement(nint handle, ref WindowPlacement placement);
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromWindow(nint handle, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+        public readonly Rect ToRect() => Right > Left && Bottom > Top
+            ? new Rect(Left, Top, Right - Left, Bottom - Top) : Rect.Empty;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowPlacement
+    {
+        public int Length, Flags, Show;
+        public int MinimX, MinimY, MaximX, MaximY;
+        public NativeRect Normal;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect Monitor, Work;
+        public int Flags;
+    }
 }
