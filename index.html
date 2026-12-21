@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Íris · Conceito de desktop</title>
+  <style>
+    :root {
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      color: #f5faff;
+      background: #112b4c;
+      --muted: #c5d8ea;
+      --accent: #b3eaff;
+      --spring: cubic-bezier(.2, .78, .22, 1);
+      --wall: #103b83;
+      --shadow: #092653;
+      --ribbon: #1071db;
+      --light: #d5fbff;
+      --glow: #5ce7f7;
+      --sky: #659bd0;
+      --warm: #fff0d0;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    button, textarea, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:focus-visible, textarea:focus-visible, input:focus-visible {
+      outline: 2px solid #b3eaff;
+      outline-offset: 3px;
+    }
+    .desktop {
+      position: relative;
+      isolation: isolate;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-height: 100svh;
+      padding: 0 0 clamp(14px, 3vh, 29px);
+    }
+    .art {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 24% 35%, var(--warm), transparent 39%),
+        radial-gradient(ellipse at 72% 3%, var(--light), transparent 39%),
+        linear-gradient(155deg, var(--sky) 8%, var(--wall) 62%, var(--shadow) 95%);
+    }
+    .art::before, .art::after {
+      content: "";
+      position: absolute;
+      border-radius: 48% 43% 35% 46%;
+      width: max(1200px, 120vw);
+      height: max(480px, 69vh);
+      transform: rotate(-30deg);
+    }
+    .art::before {
+      top: 22%;
+      left: -3%;
+      background:
+        radial-gradient(ellipse at 64% 0%, var(--light), transparent 48%),
+        radial-gradient(ellipse at 11% 0%, var(--glow), transparent 33%),
+        linear-gradient(176deg, var(--ribbon) 6%, var(--sky) 16%, var(--glow) 23%, var(--ribbon) 35%, var(--wall) 61%, var(--shadow) 88%);
+      box-shadow: inset 0 2px 3px #fff9, inset 0 12px 40px #ffffff30, 0 -17px 68px #145db54f;
+    }
+    .art::after {
+      top: 57%;
+      left: -1%;
+      transform: rotate(-23deg);
+      background:
+        radial-gradient(ellipse at 7% 9%, var(--light), transparent 41%),
+        radial-gradient(ellipse at 90% 2%, var(--sky), transparent 41%),
+        linear-gradient(166deg, var(--sky), var(--ribbon) 11%, var(--wall) 38%, var(--shadow) 67%);
+      box-shadow: inset 0 2px 3px #fff9, inset 0 12px 22px #ffffff40, 0 -14px 45px #1429585e;
+    }
+    .art[data-wall="violeta"] {
+      --wall: #372669; --shadow: #242044; --ribbon: #824ca6; --light: #ffcab6;
+      --glow: #c38bed; --sky: #806ab5; --warm: #ffd8be;
+    }
+    .art[data-wall="mare"] {
+      --wall: #103e47; --shadow: #123139; --ribbon: #2b8292; --light: #c5fcde;
+      --glow: #5de3cb; --sky: #619d9d; --warm: #fcf5cd;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+      padding: 6px clamp(15px, 3vw, 43px);
+      min-height: 43px;
+      background: #14385680;
+      border-bottom: 1px solid #e0f3ff49;
+      backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .mark {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px 9px 5px 9px;
+      background: conic-gradient(from 145deg, #49b4fd, #194883, #b4fff0, #f4fbff, #49b4fd);
+      box-shadow: inset 0 0 0 1px #fff6;
+      transform: rotate(-10deg);
+    }
+    .brand b { font-size: 14px; font-weight: 710; }
+    .active-label { border-left: 1px solid #e4f2ff5e; padding-left: 10px; color: #e5f4ff; font-size: 12px; }
+    .status { display: flex; align-items: center; gap: 12px; }
+    .clock { color: #f3f9ff; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .glass {
+      background: linear-gradient(155deg, #a6d9fa42, #28527d73);
+      border: 1px solid #ebf8ff68;
+      box-shadow: 0 16px 45px #0a1c4259, inset 0 1px #fff3;
+      backdrop-filter: blur(24px);
+    }
+    .control-button {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 29px;
+      border-radius: 8px;
+    }
+    .sliders { display: grid; gap: 5px; width: 16px; }
+    .sliders i { position: relative; height: 1px; background: currentColor; }
+    .sliders i::before {
+      content: "";
+      position: absolute;
+      top: -2px;
+      left: 4px;
+      height: 5px;
+      width: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .sliders i + i::before { left: 10px; }
+    .stage {
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      padding: clamp(18px, 4vh, 42px) clamp(12px, 3vw, 44px);
+    }
+    .window {
+      width: min(100%, 806px);
+      overflow: hidden;
+      border-radius: 23px;
+      background: linear-gradient(145deg, #1b365a9e, #112a4bc4 65%, #122c4dd4);
+      border: 1px solid #e6f5ff97;
+      box-shadow: 0 24px 64px #0a244a73, 0 3px 14px #102a4e52, inset 0 1px 2px #fff6;
+      backdrop-filter: blur(25px);
+      transform-origin: center;
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 5px 11px 5px 16px;
+      border-bottom: 1px solid #e4f2ff37;
+      background: #a7def61a;
+    }
+    .titlebar strong { flex: 1; font-size: 13px; font-weight: 600; }
+    .titlebar .icon { display: grid; place-items: center; width: 21px; font-size: 16px; color: var(--accent); }
+    .chrome {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 9px;
+      background: #f2fbff15;
+      font-size: 20px;
+      line-height: 1;
+    }
+    .chrome:hover, .control-button:hover { background: #fff2; }
+    .pane { padding: clamp(20px, 4vw, 34px); min-height: 256px; }
+    h1, h2, p { margin: 0; }
+    h1, .pane h2 { font-size: clamp(29px, 5vw, 44px); letter-spacing: -.055em; line-height: 1.04; font-weight: 620; }
+    .intro { margin-top: 9px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+    .swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+    .swatch {
+      text-align: left;
+      color: var(--muted);
+      display: grid;
+      gap: 9px;
+      padding: 6px 6px 9px;
+      border-radius: 14px;
+      border: 1px solid #d9efff47;
+      background: #ddefff10;
+      font-size: 13px;
+    }
+    .swatch[aria-pressed="true"] { border-color: #c3edff; background: #c6efff2b; color: #f7fbff; }
+    .swatch:hover { background: #e5f3ff29; }
+    .swatch > b { padding: 0 4px; font-weight: 600; }
+    .thumb {
+      aspect-ratio: 2.05;
+      display: block;
+      border-radius: 9px;
+      box-shadow: inset 0 0 0 1px #fff2;
+    }
+    [data-pick="azul"] .thumb { background: linear-gradient(153deg, #bbdef9 22%, #f6ebcf 31%, #4faeea 46%, #a9edff 56%, #1469ba 58%, #143568 85%); }
+    [data-pick="violeta"] .thumb { background: linear-gradient(153deg, #ab93c4 22%, #ffd8be 31%, #a76bbc 46%, #ffb397 56%, #6d316f 58%, #362756 85%); }
+    [data-pick="mare"] .thumb { background: linear-gradient(153deg, #92d0ca 22%, #f2ecc8 31%, #3a8c98 46%, #b4f5e4 56%, #347986 58%, #173b48 85%); }
+    textarea {
+      display: block;
+      margin-top: 18px;
+      background: #0b24487a;
+      color: inherit;
+      border: 1px solid #d9efff58;
+      border-radius: 14px;
+      padding: 13px;
+      width: 100%;
+      min-height: 110px;
+      resize: vertical;
+    }
+    textarea::placeholder { color: var(--muted); }
+    .dock {
+      z-index: 1;
+      isolation: isolate;
+      position: relative;
+      justify-self: center;
+      display: flex;
+      align-items: end;
+      padding: 8px 11px 12px;
+      gap: clamp(2px, 1vw, 8px);
+      --dock-extra: 0px;
+    }
+    .dock::before, .dock::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+    }
+    .dock::before {
+      inset: 0 calc(-1 * var(--dock-extra));
+      border: 1px solid #e7f8ff9c;
+      border-radius: 22px;
+      background: linear-gradient(170deg, #d5f2ff66, #6badd454 40%, #143b677b);
+      box-shadow: 0 16px 36px #061e4f64, inset 0 1px 1px #fff6, inset 0 -1px #bfe3ff66;
+      backdrop-filter: blur(22px) saturate(1.2);
+      transition: inset 210ms var(--spring);
+    }
+    .dock::after {
+      inset: -26px calc(-1 * var(--dock-extra) - 6px) -6px;
+    }
+    .dock button {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: clamp(39px, 13vw, 54px);
+      height: 53px;
+      border: 0;
+      border-radius: 14px;
+      background: transparent;
+      transform: translateX(var(--dock-shift, 0px));
+      transition: transform 210ms var(--spring);
+      padding: 0;
+    }
+    .dock button::after {
+      content: "";
+      position: absolute;
+      bottom: -6px;
+      width: 4px;
+      height: 4px;
+      border-radius: 8px;
+      background: #e5faff;
+      opacity: 0;
+      transition: width 210ms var(--spring), opacity 160ms ease-out;
+    }
+    .dock button[data-running="true"]::after { opacity: .65; }
+    .dock button[aria-pressed="true"]::after { width: 17px; opacity: 1; }
+    .dock-label {
+      pointer-events: none;
+      position: absolute;
+      z-index: 2;
+      bottom: calc(100% + var(--dock-label-rise, 9px));
+      left: 50%;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid #e4f4ff62;
+      background: #153552f2;
+      box-shadow: 0 4px 15px #071c4059;
+      font-size: 12px;
+      font-weight: 600;
+      color: #f5fbff;
+      white-space: nowrap;
+      transform: translate(-50%, 3px);
+      opacity: 0;
+      transition: transform 160ms ease, opacity 160ms ease, bottom 210ms var(--spring);
+    }
+    .dock button:is(:hover, :focus-visible) { z-index: 2; }
+    .dock button:is(:hover, :focus-visible) .dock-label { transform: translate(-50%, 0); opacity: 1; }
+    .tile {
+      display: grid;
+      place-items: center;
+      width: clamp(36px, 11.5vw, 47px);
+      height: clamp(36px, 11.5vw, 47px);
+      border-radius: 13px;
+      font-size: 26px;
+      line-height: 1;
+      color: #122b4a;
+      box-shadow: inset 0 1px #fff9, inset 0 0 0 1px #fff3, 0 5px 9px #05193959;
+      transform-origin: center bottom;
+      transform: translateY(var(--dock-lift, 0px)) scale(var(--dock-scale, 1));
+      transition: transform 210ms var(--spring);
+    }
+    .tile.home { background: linear-gradient(155deg, #f1faff, #a6baf6 64%, #7995df); }
+    .tile.chat { background: linear-gradient(155deg, #c8fff6, #69e0d8 64%, #34b4cc); color: #11394a; }
+    .tile.notes { background: linear-gradient(155deg, #fff8d5, #ffdf8a 64%, #eab562); }
+    .tile.files { background: linear-gradient(155deg, #d5f7ff, #81c1fb 64%, #5791df); }
+    .tile.calendar { background: linear-gradient(180deg, #ffc8b5 0 27%, #fff7ee 27% 80%, #efcabd 100%); }
+    .tile.look { background: linear-gradient(155deg, #f0edff, #c3aef7 64%, #a59ae7); }
+    .dock button:focus-visible .tile { --dock-lift: -5px; --dock-scale: 1.1; }
+    .dock button:active .tile { scale: .94; }
+    .grid-icon {
+      width: .18em;
+      height: .18em;
+      border-radius: .035em;
+      background: currentColor;
+      box-shadow: .23em 0 currentColor, 0 .23em currentColor, .23em .23em currentColor;
+      transform: translate(-.115em, -.115em);
+    }
+    .folder-icon {
+      width: .9em;
+      height: .6em;
+      border-radius: .09em;
+      position: relative;
+      background: #1f5d9d;
+      box-shadow: inset 0 .08em #89d3ff;
+    }
+    .folder-icon::before {
+      content: "";
+      position: absolute;
+      top: -.10em;
+      left: 0;
+      width: .36em;
+      height: .16em;
+      border-radius: .08em .10em 0 0;
+      background: #1f5d9d;
+    }
+    .calendar-icon { font-size: .77em; font-weight: 750; font-variant-numeric: tabular-nums; padding-top: .18em; }
+    .launcher {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .launcher button {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      border: 1px solid #d9efff55;
+      border-radius: 13px;
+      background: #d1f4ff15;
+      padding: 12px 8px;
+      font-size: 13px;
+    }
+    .launcher button:hover { background: #d1f4ff30; }
+    .file-list { display: grid; gap: 7px; margin-top: 18px; }
+    .file-list button, .calendar-controls button {
+      padding: 9px 12px;
+      border: 1px solid #d9efff55;
+      border-radius: 9px;
+      background: #d1f4ff15;
+    }
+    .file-list button { text-align: left; }
+    .file-list button:hover, .calendar-controls button:hover { background: #d1f4ff30; }
+    .file-list button[aria-pressed="true"] { border-color: #c3edff; background: #c6efff2b; }
+    .file-preview { line-height: 1.5; margin-top: 15px; font-size: 14px; }
+    .calendar-controls { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; }
+    .calendar-controls h3 { font-size: 15px; text-transform: capitalize; margin: 0 auto 0 0; }
+    .month-grid { width: 100%; border-collapse: collapse; text-align: center; font-size: 14px; }
+    .month-grid th, .month-grid td { width: calc(100% / 7); height: 29px; }
+    .month-grid th { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .month-grid [aria-current="date"] { background: #b1e9ff; color: #102f4d; font-weight: 700; border-radius: 8px; }
+    .panel {
+      z-index: 3;
+      position: absolute;
+      right: clamp(15px, 3vw, 43px);
+      top: 51px;
+      width: min(300px, calc(100% - 32px));
+      border-radius: 20px;
+      padding: 20px;
+      transform-origin: top right;
+      background: #1c3b61f0;
+    }
+    .panel h2 { font-size: 17px; letter-spacing: -.025em; margin-bottom: 15px; }
+    .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .setting + .setting { margin-top: 16px; }
+    .setting input { accent-color: #9be6ff; margin: 0; }
+    .setting input[type="range"] { width: 105px; }
+    .chat-icon {
+      display: block;
+      width: 1em;
+      height: .76em;
+      position: relative;
+      border: .085em solid currentColor;
+      border-radius: .33em;
+    }
+    .chat-icon::after {
+      content: "";
+      position: absolute;
+      left: .17em;
+      bottom: -.21em;
+      width: .23em;
+      height: .24em;
+      border-left: .085em solid currentColor;
+      transform: skewY(-42deg);
+    }
+    .chat-pane {
+      display: grid;
+      grid-template-columns: minmax(194px, 30%) minmax(0, 1fr);
+      min-height: 440px;
+    }
+    .chat-sidebar {
+      padding: 18px 10px 12px;
+      background: #14294585;
+      border-right: 1px solid #e5f4ff30;
+    }
+    .sidebar-title { padding-inline: 8px; font-size: 19px; font-weight: 640; letter-spacing: -.025em; }
+    .search { padding: 12px 5px 10px; }
+    .search input, .composer input {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid #e5f4ff42;
+      border-radius: 9px;
+      color: #f6faff;
+      background: #0f25447d;
+      padding: 9px 10px;
+      font-size: 13px;
+    }
+    .search input::placeholder, .composer input::placeholder { color: #d2e5f6; opacity: 1; }
+    .thread-list { display: grid; gap: 3px; }
+    .thread-button {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      min-height: 55px;
+      text-align: left;
+      padding: 6px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+    }
+    .thread-button:hover { background: #d9f3ff17; }
+    .thread-button[aria-pressed="true"] { background: #1a5a88; border-color: #8dd5f89e; }
+    .thread-button strong, .thread-preview {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .thread-button strong { font-size: 12px; font-weight: 650; }
+    .thread-preview { color: #d4e7f6; font-size: 11px; margin-top: 3px; }
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      aspect-ratio: 1;
+      border: 1px solid #fff7;
+      border-radius: 11px;
+      color: #102340;
+      background: var(--avatar);
+      font-size: 11px;
+      font-weight: 750;
+    }
+    [data-tone="sea"] { --avatar: linear-gradient(145deg, #d5fbff, #70c6e7); }
+    [data-tone="peach"] { --avatar: linear-gradient(145deg, #ffeccf, #f6a991); }
+    [data-tone="lavender"] { --avatar: linear-gradient(145deg, #f2eaff, #b7a5ef); }
+    [data-tone="mint"] { --avatar: linear-gradient(145deg, #e0fff2, #92d8b4); }
+    [data-tone="sand"] { --avatar: linear-gradient(145deg, #fff6d6, #edc46f); }
+    .empty { padding: 10px 8px; color: var(--muted); font-size: 13px; }
+    .conversation {
+      min-width: 0;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: linear-gradient(132deg, #d8f6ff16, #0a274c68);
+    }
+    .conversation-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 19px;
+      border-bottom: 1px solid #edf8ff30;
+    }
+    .conversation-head .avatar { width: 38px; font-size: 13px; }
+    .conversation-head h1 { font-size: 19px; font-weight: 650; letter-spacing: -.02em; line-height: 1.18; }
+    .conversation-head p { color: #deedf7; font-size: 12px; margin-top: 3px; }
+    .transcript {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      height: clamp(295px, 40vh, 350px);
+      overflow-y: auto;
+      padding: 14px 20px;
+      scrollbar-color: #acd8f381 transparent;
+    }
+    .thread-time { align-self: center; color: #e9f6ff; font-size: 11px; }
+    .message { align-self: flex-start; max-width: min(85%, 380px); min-width: 0; }
+    .message.is-own { align-self: flex-end; }
+    .sender { font-size: 11px; color: #e5f2ff; display: block; margin: 0 0 4px 4px; }
+    .bubble {
+      border: 1px solid #dbf5ff4d;
+      border-radius: 13px 13px 13px 4px;
+      background: #112d4fc9;
+      padding: 9px 12px;
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .is-own .bubble {
+      color: #05253d;
+      font-weight: 560;
+      border-color: #d7f6ff9c;
+      border-radius: 13px 13px 4px 13px;
+      background: linear-gradient(145deg, #b5efff, #77d1f6);
+    }
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 16px;
+      border-top: 1px solid #f0f8ff36;
+      background: #0f264863;
+    }
+    .composer button {
+      border-radius: 9px;
+      border: 1px solid #e9faff80;
+      background: #b9edff;
+      color: #102f4d;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .composer button:hover { background: #dcf7ff; }
+    @media (max-width: 640px) {
+      .chat-pane { grid-template-columns: 1fr; min-height: 0; }
+      .chat-sidebar { padding: 9px 10px; border-right: 0; border-bottom: 1px solid #e5f4ff30; }
+      .sidebar-title { display: none; }
+      .search { padding: 0 0 6px; }
+      .thread-list { display: flex; gap: 5px; }
+      .thread-button { display: flex; width: auto; min-height: 44px; padding: 4px; }
+      .thread-button > span:last-child { display: none; }
+      .conversation-head { padding: 10px 13px; }
+      .transcript { padding: 12px; height: clamp(200px, 35vh, 300px); }
+      .composer { padding: 10px 12px; }
+    }
+    @media (max-width: 480px) {
+      .stage { padding: 13px 10px; }
+      .window { border-radius: 19px; }
+      .titlebar { min-height: 43px; padding-left: 12px; }
+      .swatches { gap: 7px; }
+      .swatch { font-size: 12px; }
+      .active-label { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dock *, .dock::before, .dock button::after { transition: none; }
+    }
+    [data-reduced="true"] .dock *,
+    [data-reduced="true"] .dock::before,
+    [data-reduced="true"] .dock button::after { transition: none; }
+    [data-reduced="true"] .dock button .tile { transform: none; }
+  </style>
+</head>
+<body>
+  <main class="desktop">
+    <div class="art" data-wall="azul" aria-hidden="true"></div>
+    <header class="top">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><b>Íris</b><span class="active-label">Conversas</span></div>
+      <div class="status">
+        <time class="clock"></time>
+        <button class="control-button glass" aria-label="Controles rápidos" aria-expanded="false" aria-controls="controls">
+          <span class="sliders" aria-hidden="true"><i></i><i></i></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="stage">
+      <section class="window" aria-labelledby="window-title">
+        <header class="titlebar">
+          <span class="icon" aria-hidden="true"><span class="chat-icon"></span></span>
+          <strong id="window-title" tabindex="-1">Conversas</strong>
+          <button class="chrome" id="minimize" aria-label="Minimizar janela" title="Minimizar janela">−</button>
+          <button class="chrome" id="close" aria-label="Fechar janela" title="Fechar janela">×</button>
+        </header>
+        <div class="chat-pane" data-pane="chat">
+          <aside class="chat-sidebar" aria-label="Lista de conversas">
+            <h2 class="sidebar-title">Conversas</h2>
+            <div class="search"><input id="thread-search" type="search" aria-label="Buscar conversas" placeholder="Buscar conversas"></div>
+            <div class="thread-list"></div>
+            <p class="empty" hidden>Nenhuma conversa encontrada.</p>
+          </aside>
+          <section class="conversation" aria-labelledby="thread-title">
+            <header class="conversation-head">
+              <span class="avatar" id="thread-avatar" aria-hidden="true"></span>
+              <div><h1 id="thread-title"></h1><p id="thread-detail"></p></div>
+            </header>
+            <div class="transcript" role="log" aria-label="Mensagens" tabindex="0"></div>
+            <form class="composer">
+              <input id="message" aria-label="Sua mensagem" placeholder="Escreva uma mensagem" required maxlength="400" autocomplete="off">
+              <button type="submit">Enviar</button>
+            </form>
+          </section>
+        </div>
+        <div class="pane" data-pane="look" hidden>
+          <h1>Papel de parede</h1>
+          <p class="intro">Escolha a cor da sua área de trabalho.</p>
+          <div class="swatches" role="group" aria-label="Papéis de parede">
+            <button class="swatch" data-pick="azul" aria-pressed="true"><span class="thumb"></span><b>Azul</b></button>
+            <button class="swatch" data-pick="mare" aria-pressed="false"><span class="thumb"></span><b>Maré</b></button>
+            <button class="swatch" data-pick="violeta" aria-pressed="false"><span class="thumb"></span><b>Violeta</b></button>
+          </div>
+        </div>
+        <div class="pane" data-pane="notes" hidden>
+          <h2>Notas</h2>
+          <p class="intro">O rascunho fica disponível enquanto esta página estiver aberta.</p>
+          <textarea id="note" aria-label="Seu rascunho" placeholder="Comece a escrever…"></textarea>
+        </div>
+        <div class="pane" data-pane="home" hidden>
+          <h2>Aplicativos</h2>
+          <div class="launcher"></div>
+        </div>
+        <div class="pane" data-pane="files" hidden>
+          <h2>Arquivos</h2>
+          <div class="file-list" aria-label="Arquivos de exemplo" role="group">
+            <button data-file="pedal" aria-pressed="false">Roteiro do pedal.txt</button>
+            <button data-file="ideias" aria-pressed="false">Ideias para a área de trabalho.txt</button>
+            <button data-file="fotos" aria-pressed="false">Lista de fotos.txt</button>
+          </div>
+          <p class="file-preview" aria-live="polite"></p>
+        </div>
+        <div class="pane" data-pane="calendar" hidden>
+          <h2>Calendário</h2>
+          <div class="calendar-controls">
+            <h3 id="calendar-month" aria-live="polite"></h3>
+            <button id="calendar-prev" aria-label="Mês anterior">‹</button>
+            <button id="calendar-next" aria-label="Próximo mês">›</button>
+          </div>
+          <table class="month-grid" aria-labelledby="calendar-month">
+            <thead><tr><th scope="col">Dom</th><th scope="col">Seg</th><th scope="col">Ter</th><th scope="col">Qua</th><th scope="col">Qui</th><th scope="col">Sex</th><th scope="col">Sáb</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <nav class="dock" aria-label="Dock de aplicativos">
+      <button data-app="home" aria-label="Aplicativos" aria-pressed="false"><span class="tile home" aria-hidden="true"><span class="grid-icon"></span></span><span class="dock-label" aria-hidden="true">Aplicativos</span></button>
+      <button data-app="files" aria-label="Arquivos" aria-pressed="false"><span class="tile files" aria-hidden="true"><span class="folder-icon"></span></span><span class="dock-label" aria-hidden="true">Arquivos</span></button>
+      <button data-app="chat" aria-label="Conversas" aria-pressed="true" data-running="true"><span class="tile chat" aria-hidden="true"><span class="chat-icon"></span></span><span class="dock-label" aria-hidden="true">Conversas</span></button>
+      <button data-app="notes" aria-label="Notas" aria-pressed="false"><span class="tile notes" aria-hidden="true">✎</span><span class="dock-label" aria-hidden="true">Notas</span></button>
+      <button data-app="calendar" aria-label="Calendário" aria-pressed="false"><span class="tile calendar" aria-hidden="true"><span class="calendar-icon"></span></span><span class="dock-label" aria-hidden="true">Calendário</span></button>
+      <button data-app="look" aria-label="Aparência" aria-pressed="false"><span class="tile look" aria-hidden="true">◈</span><span class="dock-label" aria-hidden="true">Aparência</span></button>
+    </nav>
+
+    <section class="panel glass" id="controls" aria-labelledby="controls-title" hidden>
+      <h2 id="controls-title">Controles rápidos</h2>
+      <label class="setting">Reduzir movimento <input type="checkbox" id="reduce"></label>
+      <label class="setting">Brilho do fundo <input type="range" id="brightness" min="40" max="120" value="100"></label>
+    </section>
+  </main>
+  <script>
+    const desktop = document.querySelector('.desktop');
+    const wallpaper = document.querySelector('.art');
+    const appWindow = document.querySelector('.window');
+    const dock = document.querySelector('.dock');
+    const title = document.querySelector('#window-title');
+    const barLabel = document.querySelector('.active-label');
+    const windowIcon = document.querySelector('.titlebar .icon');
+    const panes = document.querySelectorAll('[data-pane]');
+    const apps = [...document.querySelectorAll('[data-app]')];
+    const swatches = document.querySelectorAll('[data-pick]');
+    const panel = document.querySelector('#controls');
+    const panelButton = document.querySelector('.control-button');
+    const reduce = document.querySelector('#reduce');
+    const systemReduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const runningApps = new Set(['chat']);
+    const dockMagnifies = matchMedia('(min-width: 540px) and (hover: hover) and (pointer: fine)');
+    let activeApp = 'chat';
+    let windowMotion;
+    let screenMotion;
+    let panelMotion;
+
+    function iconButton(app) {
+      return apps.find(button => button.dataset.app === app);
+    }
+
+    function syncDock() {
+      for (const button of apps) {
+        const app = button.dataset.app;
+        button.setAttribute('aria-pressed', String(app === activeApp));
+        button.dataset.running = String(runningApps.has(app));
+      }
+    }
+
+    function resetDock() {
+      dock.style.removeProperty('--dock-extra');
+      for (const button of apps) {
+        button.style.removeProperty('--dock-shift');
+        button.style.removeProperty('--dock-scale');
+        button.style.removeProperty('--dock-lift');
+        button.style.removeProperty('--dock-label-rise');
+      }
+    }
+
+    dock.addEventListener('pointermove', event => {
+      if (!dockMagnifies.matches || event.pointerType !== 'mouse' || reduce.checked) return;
+      const pointer = event.clientX - dock.getBoundingClientRect().left;
+      const weights = apps.map(button => {
+        const center = button.offsetLeft + button.offsetWidth / 2;
+        const distance = Math.abs(pointer - center);
+        return Math.exp(-Math.pow(distance / 65, 2));
+      });
+      const expansions = weights.map(weight => 17 * weight);
+      const sideExpansion = expansions.reduce((total, extra) => total + extra, 0) / 2;
+      let shift = -sideExpansion;
+      dock.style.setProperty('--dock-extra', `${sideExpansion}px`);
+      for (const [index, button] of apps.entries()) {
+        const weight = weights[index];
+        const extra = expansions[index];
+        button.style.setProperty('--dock-shift', `${shift + extra / 2}px`);
+        button.style.setProperty('--dock-scale', String(1 + .38 * weight));
+        button.style.setProperty('--dock-lift', `${-5 * weight}px`);
+        button.style.setProperty('--dock-label-rise', `${9 + 20 * weight}px`);
+        shift += extra;
+      }
+    });
+    dock.addEventListener('pointerleave', resetDock);
+    dockMagnifies.addEventListener('change', resetDock);
+    dock.addEventListener('keydown', event => {
+      const index = apps.indexOf(event.target);
+      if (index === -1) return;
+      const destinations = {
+        ArrowLeft: (index + apps.length - 1) % apps.length,
+        ArrowRight: (index + 1) % apps.length,
+        Home: 0,
+        End: apps.length - 1,
+      };
+      if (!Object.hasOwn(destinations, event.key)) return;
+      event.preventDefault();
+      apps[destinations[event.key]].focus();
+    });
+
+    function dockPosition(app) {
+      const windowBox = appWindow.getBoundingClientRect();
+      const iconBox = iconButton(app).querySelector('.tile').getBoundingClientRect();
+      const x = iconBox.left + (iconBox.width - windowBox.width) / 2 - windowBox.left;
+      const y = iconBox.top + (iconBox.height - windowBox.height) / 2 - windowBox.top;
+      const scaleX = Math.min(1, iconBox.width / windowBox.width);
+      const scaleY = Math.min(1, iconBox.height / windowBox.height);
+      return `translate(${x}px, ${y}px) scale(${scaleX}, ${scaleY})`;
+    }
+
+    function openApp(app) {
+      if (activeApp === app) return;
+      const previousApp = activeApp;
+      const wasClosing = !previousApp && !appWindow.hidden;
+      const from = previousApp || wasClosing ? appWindow.getBoundingClientRect() : null;
+      const fromOpacity = wasClosing ? Number(getComputedStyle(appWindow).opacity) : 1;
+      windowMotion?.cancel();
+      screenMotion?.cancel();
+      closePanel();
+      activeApp = app;
+      runningApps.add(app);
+      const button = iconButton(app);
+      title.textContent = button.getAttribute('aria-label');
+      barLabel.textContent = title.textContent;
+      const tile = button.querySelector('.tile');
+      windowIcon.replaceChildren(...[...tile.childNodes].map(node => node.cloneNode(true)));
+      for (const pane of panes) pane.hidden = pane.dataset.pane !== app;
+      appWindow.inert = false;
+      appWindow.hidden = false;
+      syncDock();
+      title.focus({ preventScroll: true });
+      if (reduce.checked) return;
+      if (previousApp) {
+        const direction = apps.indexOf(button) > apps.indexOf(iconButton(previousApp)) ? 1 : -1;
+        const pane = document.querySelector(`[data-pane="${app}"]`);
+        screenMotion = pane.animate([
+          { transform: `translateX(${16 * direction}px)`, opacity: .26 },
+          { transform: 'translateX(0)', opacity: 1 },
+        ], { duration: 235, easing: 'cubic-bezier(.2,.78,.22,1)' });
+      }
+      const to = appWindow.getBoundingClientRect();
+      const startTransform = from ? positionBetween(from, to) : dockPosition(app);
+      windowMotion = appWindow.animate([
+        { transform: startTransform, opacity: from ? fromOpacity : .22 },
+        { transform: 'translate(0) scale(1)', opacity: 1 },
+      ], { duration: previousApp ? 260 : 380, easing: 'cubic-bezier(.2,.78,.22,1)' });
+    }
+
+    function positionBetween(from, to) {
+      const x = from.left + (from.width - to.width) / 2 - to.left;
+      const y = from.top + (from.height - to.height) / 2 - to.top;
+      return `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+    }
+
+    function dismissWindow(minimize) {
+      if (!activeApp) return;
+      const app = activeApp;
+      const from = appWindow.getBoundingClientRect();
+      const fromOpacity = Number(getComputedStyle(appWindow).opacity);
+      windowMotion?.cancel();
+      screenMotion?.cancel();
+      activeApp = null;
+      barLabel.textContent = 'Área de trabalho';
+      if (!minimize) runningApps.delete(app);
+      syncDock();
+      iconButton(app).focus({ preventScroll: true });
+      appWindow.inert = true;
+      if (reduce.checked) {
+        appWindow.hidden = true;
+        return;
+      }
+      windowMotion = appWindow.animate([
+        { transform: positionBetween(from, appWindow.getBoundingClientRect()), opacity: fromOpacity },
+        { transform: minimize ? dockPosition(app) : 'translateY(9px) scale(.96)', opacity: 0 }
+      ], { duration: minimize ? 310 : 180, easing: 'cubic-bezier(.5,0,.48,1)', fill: 'forwards' });
+      windowMotion.onfinish = () => { appWindow.hidden = true; };
+    }
+
+    function closePanel(restoreFocus = false) {
+      if (panel.hidden) return;
+      panelMotion?.cancel();
+      panel.hidden = true;
+      panelButton.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) panelButton.focus();
+    }
+
+    for (const button of apps) {
+      button.addEventListener('click', () => {
+        const app = button.dataset.app;
+        if (app === activeApp) {
+          closePanel();
+          dismissWindow(true);
+        } else {
+          openApp(app);
+        }
+      });
+    }
+    for (const dockButton of apps.slice(1)) {
+      const button = document.createElement('button');
+      button.append(dockButton.querySelector('.tile').cloneNode(true), dockButton.getAttribute('aria-label'));
+      button.addEventListener('click', () => openApp(dockButton.dataset.app));
+      document.querySelector('.launcher').append(button);
+    }
+    document.querySelector('#minimize').addEventListener('click', () => dismissWindow(true));
+    document.querySelector('#close').addEventListener('click', () => dismissWindow(false));
+    for (const button of swatches) {
+      button.addEventListener('click', () => {
+        wallpaper.dataset.wall = button.dataset.pick;
+        for (const swatch of swatches) swatch.setAttribute('aria-pressed', String(swatch === button));
+        if (!reduce.checked) wallpaper.animate([{ opacity: .77 }, { opacity: 1 }], { duration: 260 });
+      });
+    }
+    panelButton.addEventListener('click', () => {
+      if (!panel.hidden) {
+        closePanel();
+        return;
+      }
+      panel.hidden = false;
+      panelButton.setAttribute('aria-expanded', 'true');
+      reduce.focus({ preventScroll: true });
+      if (!reduce.checked) {
+        panelMotion = panel.animate([
+          { transform: 'translateY(-7px) scale(.95)', opacity: 0 },
+          { transform: 'translateY(0) scale(1)', opacity: 1 }
+        ], { duration: 230, easing: 'cubic-bezier(.2,.78,.22,1)' });
+      }
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!panel.contains(event.target) && !panelButton.contains(event.target)) closePanel();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      if (!panel.hidden) closePanel(true);
+      else dismissWindow(true);
+    });
+
+    function syncMotion() {
+      desktop.dataset.reduced = String(reduce.checked);
+      if (!reduce.checked) return;
+      resetDock();
+      windowMotion?.finish();
+      screenMotion?.cancel();
+      panelMotion?.cancel();
+      for (const animation of wallpaper.getAnimations()) animation.cancel();
+    }
+    reduce.checked = systemReduce.matches;
+    syncMotion();
+    systemReduce.addEventListener('change', event => {
+      reduce.checked = event.matches;
+      syncMotion();
+    });
+    reduce.addEventListener('change', syncMotion);
+    document.querySelector('#brightness').addEventListener('input', event => {
+      wallpaper.style.filter = `brightness(${event.target.value}%)`;
+    });
+
+    const threads = [
+      {
+        title: 'Pedal de domingo', detail: 'Lia, Caio e você', initials: 'PD', tone: 'sea',
+        messages: [
+          { sender: 'Lia', text: 'Domingo a previsão abriu! A gente sai da ponte às oito?' },
+          { sender: 'Caio', text: 'Fechado. Pensei em seguir pela orla até o farol.' },
+          { text: 'Boa! Aí dá pra fazer uma parada pro café na volta.' },
+          { sender: 'Lia', text: 'Combinado. Vou levar a câmera pra pegar a luz da manhã.' },
+          { text: 'Domingo, 8h, na ponte. Até lá 🚲' },
+        ],
+      },
+      {
+        title: 'Nina Duarte', detail: 'Conversa individual', initials: 'ND', tone: 'peach',
+        messages: [
+          { sender: 'Nina', text: 'Separei as fotos do mirante. A última ficou linda.' },
+          { text: 'Manda a última pra mim quando puder?' },
+        ],
+      },
+      {
+        title: 'Estúdio Norte', detail: 'Rui, Nina e você', initials: 'EN', tone: 'lavender',
+        messages: [{ sender: 'Rui', text: 'A nova capa ficou pronta. A gente pode revisar na segunda.' }],
+      },
+      {
+        title: 'Rui Martins', detail: 'Conversa individual', initials: 'RM', tone: 'mint',
+        messages: [{ sender: 'Rui', text: 'Pode ser às dez? Vou chegar cedo por lá.' }],
+      },
+      {
+        title: 'Viagem à serra', detail: 'Bia, Davi e você', initials: 'VS', tone: 'sand',
+        messages: [{ sender: 'Bia', text: 'Achei uma trilha curta perto da pousada.' }],
+      },
+    ];
+    const threadList = document.querySelector('.thread-list');
+    const threadSearch = document.querySelector('#thread-search');
+    const threadAvatar = document.querySelector('#thread-avatar');
+    const transcript = document.querySelector('.transcript');
+    const messageInput = document.querySelector('#message');
+    const threadButtons = [];
+    let currentThread = threads[0];
+
+    function addMessage(message) {
+      const row = document.createElement('div');
+      row.className = 'message';
+      if (message.sender) {
+        const sender = document.createElement('span');
+        sender.className = 'sender';
+        sender.textContent = message.sender;
+        row.append(sender);
+      } else {
+        row.classList.add('is-own');
+      }
+      const bubble = document.createElement('p');
+      bubble.className = 'bubble';
+      bubble.textContent = message.text;
+      row.append(bubble);
+      transcript.append(row);
+    }
+
+    function selectThread(thread) {
+      currentThread = thread;
+      document.querySelector('#thread-title').textContent = thread.title;
+      document.querySelector('#thread-detail').textContent = thread.detail;
+      threadAvatar.textContent = thread.initials;
+      threadAvatar.dataset.tone = thread.tone;
+      const date = document.createElement('p');
+      date.className = 'thread-time';
+      date.textContent = 'Hoje';
+      transcript.replaceChildren(date);
+      for (const message of thread.messages) addMessage(message);
+      for (const [index, button] of threadButtons.entries()) {
+        button.setAttribute('aria-pressed', String(threads[index] === thread));
+      }
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    for (const thread of threads) {
+      const button = document.createElement('button');
+      button.className = 'thread-button';
+      button.type = 'button';
+      button.setAttribute('aria-label', thread.title);
+      const avatar = document.createElement('span');
+      avatar.className = 'avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.textContent = thread.initials;
+      avatar.dataset.tone = thread.tone;
+      const caption = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = thread.title;
+      const preview = document.createElement('span');
+      preview.className = 'thread-preview';
+      preview.textContent = thread.messages.at(-1).text;
+      caption.append(name, preview);
+      button.append(avatar, caption);
+      button.addEventListener('click', () => selectThread(thread));
+      threadList.append(button);
+      threadButtons.push(button);
+    }
+    selectThread(currentThread);
+    threadSearch.addEventListener('input', () => {
+      const filter = threadSearch.value.trim().toLocaleLowerCase('pt-BR');
+      for (const [index, button] of threadButtons.entries()) {
+        button.hidden = !threads[index].title.toLocaleLowerCase('pt-BR').includes(filter);
+      }
+      document.querySelector('.empty').hidden = threadButtons.some(button => !button.hidden);
+    });
+    document.querySelector('.composer').addEventListener('submit', event => {
+      event.preventDefault();
+      const text = messageInput.value.trim();
+      if (!text) return;
+      const message = { text };
+      currentThread.messages.push(message);
+      addMessage(message);
+      threadButtons[threads.indexOf(currentThread)].querySelector('.thread-preview').textContent = text;
+      messageInput.value = '';
+      transcript.scrollTop = transcript.scrollHeight;
+      messageInput.focus();
+    });
+
+    const sampleFiles = {
+      pedal: 'Saída às 8h pela ponte. Seguir pela orla até o farol e parar para um café na volta.',
+      ideias: 'Experimentar a ampliação dos ícones vizinhos e uma transição lateral ao trocar de aplicativo.',
+      fotos: 'Amanhecer na ponte, bikes na orla e a vista do farol.',
+    };
+    const fileButtons = document.querySelectorAll('[data-file]');
+    for (const button of fileButtons) {
+      button.addEventListener('click', () => {
+        document.querySelector('.file-preview').textContent = sampleFiles[button.dataset.file];
+        for (const file of fileButtons) file.setAttribute('aria-pressed', String(file === button));
+      });
+    }
+
+    const calendarMonth = document.querySelector('#calendar-month');
+    const calendarBody = document.querySelector('.month-grid tbody');
+    const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
+    const today = new Date();
+    let shownMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    function renderMonth() {
+      const year = shownMonth.getFullYear();
+      const month = shownMonth.getMonth();
+      const firstWeekday = shownMonth.getDay();
+      const lastDay = new Date(year, month + 1, 0).getDate();
+      calendarMonth.textContent = monthFormat.format(shownMonth);
+      calendarBody.replaceChildren();
+      for (let start = 1 - firstWeekday; start <= lastDay; start += 7) {
+        const row = calendarBody.insertRow();
+        for (let day = start; day < start + 7; day++) {
+          const cell = row.insertCell();
+          if (day < 1 || day > lastDay) continue;
+          cell.textContent = String(day);
+          if (year === today.getFullYear() && month === today.getMonth() && day === today.getDate()) {
+            cell.setAttribute('aria-current', 'date');
+          }
+        }
+      }
+    }
+
+    function moveMonth(offset) {
+      shownMonth = new Date(shownMonth.getFullYear(), shownMonth.getMonth() + offset, 1);
+      renderMonth();
+    }
+
+    document.querySelector('#calendar-prev').addEventListener('click', () => moveMonth(-1));
+    document.querySelector('#calendar-next').addEventListener('click', () => moveMonth(1));
+    renderMonth();
+
+    const clock = document.querySelector('.clock');
+    const timeFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    function updateClock() {
+      const now = new Date();
+      clock.textContent = timeFormat.format(now).replace(' às ', '  ');
+      clock.dateTime = now.toISOString();
+      for (const icon of document.querySelectorAll('.calendar-icon')) {
+        const day = String(now.getDate());
+        if (icon.textContent !== day) icon.textContent = day;
+      }
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+  </script>
+</body>
+</html>
