@@ -1,10 +1,22 @@
 # Íris Dock
 
-Protótipo de um dock flutuante para explorar como os ícones, as janelas e as trocas entre apps poderiam se comportar no desktop do Windows.
+Dock flutuante para Windows. A versão nativa usa C# e WPF. A demo em HTML, CSS e JavaScript mostra o protótipo que deu origem ao projeto.
 
 ![Ícones do dock se ampliando à medida que o cursor passa](iris-dock.gif)
 
-## Testar
+## Dock nativo
+
+Passe o mouse pelos ícones para ampliar o item em foco e deslocar os vizinhos. Clique para abrir ou restaurar o Explorador, o navegador, o Bloco de Notas ou a Calculadora. Quando houver várias janelas do mesmo app, o dock abre um menu para escolher qual trazer para frente.
+
+O botão **Janelas** lista as outras janelas abertas e traz a opção **Fechar Íris Dock**. Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O dock aparece acima da barra de tarefas no monitor principal e respeita a preferência de animações do Windows.
+
+Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
+
+```powershell
+dotnet run --project src/Iris.Dock/Iris.Dock.csproj
+```
+
+## Demo web
 
 Abra [index.html](index.html) em um navegador. A demo funciona localmente com HTML, CSS e JavaScript, sem instalação ou dependências externas.
 
@@ -13,4 +25,4 @@ Abra [index.html](index.html) em um navegador. A demo funciona localmente com HT
 - Minimize uma janela e clique no ícone dela para restaurá-la.
 - Use as setas para navegar pelo dock quando um ícone estiver em foco. O painel de controles rápidos permite reduzir o movimento.
 
-Os apps e as janelas são simulados no navegador. A integração com os aplicativos instalados no Windows fica para uma etapa futura.
+Os apps e as janelas desta demo são simulados no navegador.
