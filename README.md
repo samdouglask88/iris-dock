@@ -12,6 +12,8 @@ Clique no ícone do app ativo para minimizar a janela. Clique de novo para resta
 
 Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íris abre um dock transparente e sem moldura em cada monitor, com os atalhos fixos e os apps com janelas naquela tela. Cada dock se ajusta à escala do monitor e reserva sua própria faixa para as janelas maximizadas quando a barra original está recolhida.
 
+Clique com o botão direito em um app para **Fixar no dock** ou **Desafixar do dock**. Arraste os ícones para mudar de posição ou, com um ícone em foco, use **Ctrl + ←** ou **Ctrl + →**. A lista de apps fixados e a ordem são compartilhadas entre os monitores e salvas a cada mudança.
+
 O Íris começa a funcionar assim que abre e fica na área de notificação. Para ajustar tamanho, espaçamento, ampliação ou animações das janelas, abra **Opções do Íris** pela engrenagem do dock, pela área de notificação ou pelo menu **Janelas**. O botão **Salvar** aplica e guarda a configuração.
 
 O Íris oculta as barras do Windows em todos os monitores enquanto a substituição está ativa. Clique no símbolo do Windows no dock ou pressione **Win** para abrir o painel do Íris, com busca de aplicativos e atalhos para rede, Bluetooth, som e tela. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.

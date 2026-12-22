@@ -11,7 +11,9 @@ internal sealed class DockSession : IDisposable
     private readonly MinimizeEvents _windowEvents;
     private readonly WindowsKeyTap _windowsKey;
     private readonly System.Windows.Forms.NotifyIcon _tray;
-    private readonly IReadOnlyList<PinnedApp> PinnedApps = PinnedApp.CreateDefaults();
+    private readonly IReadOnlyList<PinnedApp> _defaults = PinnedApp.CreateDefaults();
+    private DockLayout _layout;
+    private bool _layoutNeedsSave;
     private DockOptions? _options;
     private AppLauncher? _launcher;
     private long _launcherClosedAt;
@@ -21,6 +23,8 @@ internal sealed class DockSession : IDisposable
 
     public DockSession()
     {
+        _layout = DockLayout.Load(_defaults);
+        PinnedApps = ResolvePins();
         _windowEvents = new MinimizeEvents((handle, minimize) => Application.Current.Dispatcher.BeginInvoke(
             DispatcherPriority.Input, () =>
             {
@@ -45,6 +49,43 @@ internal sealed class DockSession : IDisposable
     public nint ActiveWindow { get; private set; }
     public bool IsReplacingTaskbar => _replacement is not null;
     public DockPreferences Preferences { get; private set; } = DockPreferences.Load();
+    public IReadOnlyList<PinnedApp> PinnedApps { get; private set; }
+    public IReadOnlyList<string> AppOrder => _layout.Order;
+
+    public string IdForWindow(DesktopWindow window) =>
+        _defaults.FirstOrDefault(app => app.Matches(window))?.Id ?? DockPin.IdFor(window.AppKey);
+
+    public DockPin? PinForWindow(DesktopWindow window) => DockPin.FromWindow(window, _defaults);
+
+    public void TogglePin(DockPin pin, IEnumerable<string> visible) =>
+        SetLayout(_layout.Toggle(pin, visible.Concat(VisibleAppIds())));
+
+    public void MoveApp(string source, string anchor, bool after, IEnumerable<string> visible) =>
+        SetLayout(_layout.Move(source, anchor, after, visible.Concat(VisibleAppIds())));
+
+    private IEnumerable<string> VisibleAppIds() => _docks.Values.SelectMany(dock => dock.VisibleAppIds);
+
+    private PinnedApp[] ResolvePins() => _layout.Pins.Select(pin => pin.Resolve(_defaults)).OfType<PinnedApp>().ToArray();
+
+    private void SetLayout(DockLayout layout)
+    {
+        if (_layout == layout)
+            return;
+
+        var pinsChanged = _layout.Pins != layout.Pins;
+        _layout = layout;
+        if (pinsChanged)
+            PinnedApps = ResolvePins();
+
+        _layoutNeedsSave = !_layout.Save();
+        var snapshot = Capture();
+        foreach (var dock in _docks.Values)
+        {
+            dock.RefreshIndicators(snapshot);
+            if (_layoutNeedsSave)
+                dock.Notify("Não foi possível salvar a disposição do dock.");
+        }
+    }
 
     public void ShowOptions()
     {
@@ -99,9 +140,9 @@ internal sealed class DockSession : IDisposable
         var pins = PinnedApps.Select(app => new LauncherEntry(app.Name, "Fixado",
             () => dock.OpenLauncherPin(app), FindIcon(app.Id)));
         var running = snapshot.Windows.Where(window => !PinnedApps.Any(app => app.Matches(window)))
-            .DistinctBy(window => window.AppKey, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(IdForWindow, DockLayout.Keys)
             .Select(window => new LauncherEntry(window.MainProcess, "Aberto",
-                () => dock.OpenLauncherWindow(window), FindIcon(window.AppKey)));
+                () => dock.OpenLauncherWindow(window), FindIcon(IdForWindow(window))));
         var launcher = new AppLauncher(dock, pins.Concat(running).ToArray(), InstalledApps.ReadAsync());
         _launcher = launcher;
         launcher.Closed += (_, _) =>
@@ -248,6 +289,8 @@ internal sealed class DockSession : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        if (_layoutNeedsSave)
+            _layout.Save();
         _refresh.Stop();
         _trayPosition.Stop();
         _windowEvents.Dispose();

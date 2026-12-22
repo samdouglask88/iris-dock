@@ -11,8 +11,10 @@ internal sealed record DockPreferences
     public bool AnimateWindows { get; init; } = true;
     public bool ReplaceTaskbar { get; init; } = true;
 
-    private static string PathName => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IrisDock", "preferences.json");
+    internal static string SettingsDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IrisDock");
+
+    private static string PathName => Path.Combine(SettingsDirectory, "preferences.json");
 
     public static DockPreferences Load()
     {

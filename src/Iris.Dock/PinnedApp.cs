@@ -1,16 +1,33 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace Iris.Dock;
 
 internal sealed record PinnedApp(
     string Id, string Name, string LaunchTarget, Func<DesktopWindow, bool> Matches,
-    string? ShellAppId = null)
+    string? ShellAppId = null, string? PackageAppId = null)
 {
     public void Launch()
     {
+        if (PackageAppId is { } package)
+        {
+            var type = Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), throwOnError: true)!;
+            var activation = (IApplicationActivationManager)Activator.CreateInstance(type)!;
+            try { Marshal.ThrowExceptionForHR(activation.ActivateApplication(package, null, 0, out _)); }
+            finally { Marshal.ReleaseComObject(activation); }
+            return;
+        }
         using var process = Process.Start(new ProcessStartInfo(LaunchTarget) { UseShellExecute = true });
+    }
+
+    [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationActivationManager
+    {
+        [PreserveSig]
+        int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? arguments, uint options, out uint processId);
     }
 
     public static IReadOnlyList<PinnedApp> CreateDefaults()

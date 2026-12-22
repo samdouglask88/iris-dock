@@ -9,10 +9,10 @@ namespace Iris.Dock;
 
 internal sealed record DesktopWindow(
     nint Handle, string Title, string WindowClass, IReadOnlySet<string> Processes,
-    string MainProcess, string? Executable, string? AppId)
+    string MainProcess, string? Executable, string? AppId, string? PackageAppId)
 {
     public bool HasProcess(string name) => Processes.Contains(name);
-    public string AppKey => AppId ?? Executable ?? MainProcess;
+    public string AppKey => string.IsNullOrWhiteSpace(AppId) ? PackageAppId ?? Executable ?? MainProcess : AppId;
 }
 
 internal sealed record DesktopSnapshot(nint Foreground, IReadOnlyList<DesktopWindow> Windows);
@@ -33,9 +33,9 @@ internal static class DesktopWindows
     {
         var foreground = GetAncestor(GetForegroundWindow(), 2);
         var windows = new List<DesktopWindow>();
-        var processesByPid = new Dictionary<uint, (string Name, string? Path)?>();
+        var processesByPid = new Dictionary<uint, (string Name, string? Path, string? PackageAppId)?>();
 
-        (string Name, string? Path)? FindProcess(nint handle)
+        (string Name, string? Path, string? PackageAppId)? FindProcess(nint handle)
         {
             GetWindowThreadProcessId(handle, out var pid);
             if (pid == 0 || pid == (uint)Environment.ProcessId)
@@ -46,12 +46,13 @@ internal static class DesktopWindows
 
             try
             {
-                if (ExecutablePath(pid) is { } path)
-                    details = (Path.GetFileNameWithoutExtension(path), path);
+                var (path, appId) = ProcessIdentity(pid);
+                if (path is not null)
+                    details = (Path.GetFileNameWithoutExtension(path), path, appId);
                 else
                 {
                     using var process = Process.GetProcessById((int)pid);
-                    details = (process.ProcessName, null);
+                    details = (process.ProcessName, null, appId);
                 }
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -101,7 +102,8 @@ internal static class DesktopWindows
                 id = (pid, ShellIcons.ReadAppId(handle));
                 IdsByWindow[handle] = id;
             }
-            windows.Add(new DesktopWindow(handle, title.ToString(), className, processes, main.Name, main.Path, id.AppId));
+            windows.Add(new DesktopWindow(handle, title.ToString(), className, processes, main.Name, main.Path,
+                id.AppId, main.PackageAppId));
             return true;
         }, 0);
 
@@ -111,18 +113,22 @@ internal static class DesktopWindows
         return new DesktopSnapshot(foreground, windows);
     }
 
-    private static string? ExecutablePath(uint pid)
+    private static (string? Path, string? PackageAppId) ProcessIdentity(uint pid)
     {
         const uint QueryLimitedInformation = 0x1000;
         var process = OpenProcess(QueryLimitedInformation, false, pid);
         if (process == 0)
-            return null;
+            return (null, null);
 
         try
         {
             var path = new StringBuilder(1024);
             var length = (uint)path.Capacity;
-            return QueryFullProcessImageName(process, 0, path, ref length) ? path.ToString() : null;
+            var executable = QueryFullProcessImageName(process, 0, path, ref length) ? path.ToString() : null;
+            var appId = new StringBuilder(256);
+            var appIdLength = (uint)appId.Capacity;
+            return (executable, GetApplicationUserModelId(process, ref appIdLength, appId) == 0
+                ? appId.ToString() : null);
         }
         finally { CloseHandle(process); }
     }
@@ -227,6 +233,9 @@ internal static class DesktopWindows
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern bool QueryFullProcessImageName(nint process, uint flags, StringBuilder name, ref uint length);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetApplicationUserModelId(nint process, ref uint length, StringBuilder appId);
 
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(nint handle);
