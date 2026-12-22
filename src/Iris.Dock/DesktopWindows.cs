@@ -23,10 +23,12 @@ internal static class DesktopWindows
     private const int ToolWindow = 0x80;
     private const int AppWindow = 0x40000;
 
-    internal static void MarkAsToolWindow(nint handle)
+    internal static void MarkAsToolWindow(nint handle, bool mouseTransparent = false)
     {
         var style = GetWindowLong(handle, ExtendedStyle);
-        SetWindowLong(handle, ExtendedStyle, (style & ~AppWindow) | ToolWindow);
+        const int TransparentWithoutActivation = 0x08000020;
+        var flags = mouseTransparent ? ToolWindow | TransparentWithoutActivation : ToolWindow;
+        SetWindowLong(handle, ExtendedStyle, (style & ~AppWindow) | flags);
     }
     private const uint WindowOwner = 4;
     private const int Cloaked = 14;

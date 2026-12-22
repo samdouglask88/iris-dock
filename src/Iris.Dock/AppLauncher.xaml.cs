@@ -254,13 +254,20 @@ public partial class AppLauncher : Window
 
     private void OnResultPress(object sender, MouseButtonEventArgs e)
     {
-        _pressedResult = ResultAt(e.OriginalSource)?.Content as LauncherEntry;
+        if (ResultAt(e.OriginalSource) is not { Content: LauncherEntry entry } item)
+            return;
+        _pressedResult = entry;
         _pressPosition = e.GetPosition(Results);
+        if (entry.Pin is not null && Mouse.Capture(Results, CaptureMode.SubTree))
+        {
+            item.IsSelected = true;
+            e.Handled = true;
+        }
     }
 
     private void OnResultDrag(object sender, MouseEventArgs e)
     {
-        if (_pressedResult?.Pin is not { } pin || e.LeftButton != MouseButtonState.Pressed)
+        if (_pressedResult is not { Pin: { } pin } entry || e.LeftButton != MouseButtonState.Pressed)
             return;
         var delta = e.GetPosition(Results) - _pressPosition;
         if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
@@ -268,10 +275,12 @@ public partial class AppLauncher : Window
             return;
 
         _pressedResult = null;
+        if (Mouse.Captured == Results)
+            Mouse.Capture(null);
         _draggingResult = true;
         try
         {
-            if (_dock.DragLauncherApp(Results, pin) && !_closed)
+            if (_dock.DragLauncherApp(Results, pin, entry.Icon, entry.Icon is null ? entry.ShellIcon?.Value : null) && !_closed)
                 Close();
         }
         finally
@@ -287,6 +296,8 @@ public partial class AppLauncher : Window
     {
         var pressed = _pressedResult;
         _pressedResult = null;
+        if (Mouse.Captured == Results)
+            Mouse.Capture(null);
         if (pressed is not null && ResultAt(e.OriginalSource) is { } item && ReferenceEquals(item.Content, pressed))
         {
             item.IsSelected = true;

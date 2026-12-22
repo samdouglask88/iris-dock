@@ -31,13 +31,31 @@ internal sealed record DockPin(string Id, string? Name = null, string? Executabl
             return null;
 
         var key = Id[4..];
-        return new PinnedApp(Id, Name, Shortcut ?? Executable ?? "",
+        var launch = Shortcut ?? Executable ?? "";
+        var matchExecutable = Executable;
+        string? backup = null;
+        if (Shortcut is { } original && IsShortcut(original))
+        {
+            backup = DockShortcut.ExistingBackup(original);
+            if (backup is null && !File.Exists(original))
+            {
+                if (File.Exists(Executable))
+                    launch = Executable!;
+                else if (DockShortcut.FindStartMenuShortcut(Name) is { } installed)
+                {
+                    launch = installed;
+                    matchExecutable = DockShortcut.ReadExecutable(installed, allowArguments: true) ?? Executable;
+                }
+            }
+        }
+
+        return new PinnedApp(Id, Name, launch,
             window => DockLayout.Keys.Equals(window.AppKey, key) ||
                 (PackageId is not null && DockLayout.Keys.Equals(window.PackageAppId, PackageId)) ||
                 (RegisteredId is not null && DockLayout.Keys.Equals(window.AppId, RegisteredId)) ||
-                (Executable is not null && (Shortcut is not null || RegisteredId is not null || DockLayout.Keys.Equals(key, Executable))
-                    && DockLayout.Keys.Equals(window.Executable, Executable)),
-            ShellAppId: PackageId ?? RegisteredId, PackageAppId: PackageId, RegisteredId: RegisteredId);
+                (matchExecutable is not null && (Shortcut is not null || RegisteredId is not null || DockLayout.Keys.Equals(key, matchExecutable))
+                    && DockLayout.Keys.Equals(window.Executable, matchExecutable)),
+            ShellAppId: PackageId ?? RegisteredId, PackageAppId: PackageId, RegisteredId: RegisteredId, BackupTarget: backup);
     }
 
     internal static bool IsDroppable(string path) => IsExecutable(path) || IsShortcut(path);

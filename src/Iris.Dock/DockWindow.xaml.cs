@@ -19,7 +19,8 @@ public partial class DockWindow : Window
     private const double PlatePadding = 10;
     private const double GroupGap = 10;
     private double ExpansionAtCenter => (_session.Preferences.IconSize + 6) * _session.Preferences.Magnification / 100.0;
-    private double HoverReserve => Math.Ceiling(ExpansionAtCenter * 4 + 24);
+    private double DropGap => ButtonWidth * .9 + 8;
+    private double HoverReserve => Math.Max(Math.Ceiling(ExpansionAtCenter * 4 + 24), DropGap + 8);
     private double ReservedHeight => _session.Preferences.IconSize + 27;
     private readonly DockSession _session;
     private DisplayMonitor _monitor;
@@ -44,12 +45,14 @@ public partial class DockWindow : Window
     private readonly Border _dropMarker;
     private readonly ScaleTransform _dropMarkerScale = new(1, 1);
     private readonly TranslateTransform _dropMarkerOffset = new();
+    private int? _dropGapIndex;
     private DockButton? _dragSource;
     private DockWindow? _reorderDock;
     private Point _dragOrigin;
     private bool _dragging;
     private bool _externalDragOver;
     private int _externalDragVersion;
+    private Task<ImageSource?>? _externalIcon;
     private bool _positionPending;
 
     internal DockWindow(DockSession session, DisplayMonitor monitor)
@@ -300,12 +303,13 @@ public partial class DockWindow : Window
         content.Children.Add(icon);
         content.Children.Add(indicator);
         var shift = new TranslateTransform();
+        var gapShift = new TranslateTransform();
         var button = new Button
         {
             Width = ButtonWidth, Height = 42,
             Style = (Style)FindResource("DockButton"),
             Content = content,
-            RenderTransform = shift,
+            RenderTransform = new TransformGroup { Children = { shift, gapShift } },
             ToolTip = name,
         };
         AutomationProperties.SetName(button, name);
@@ -318,7 +322,7 @@ public partial class DockWindow : Window
         var appId = app?.Id ?? (running is not null ? _session.IdForWindow(running) : id);
         bool Matches(DesktopWindow window) => app?.Matches(window) ??
             (running is not null && DockLayout.Keys.Equals(appId, _session.IdForWindow(window)));
-        var visual = new DockButton(appId, app, Matches, control, icon, button, indicator, shift, scale, lift, arrival, arrivalScale);
+        var visual = new DockButton(appId, app, Matches, control, icon, button, indicator, shift, scale, lift, arrival, arrivalScale, gapShift);
         UpdateButtonSize(visual);
         button.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler((_, e) =>
         {
@@ -346,7 +350,7 @@ public partial class DockWindow : Window
         if (control == DockControl.App)
         {
             _buttons.Insert(_buttons.FindIndex(button => button.IsSwitcher), visual);
-            _ = SetShellIcon(image, app, running);
+            visual.IconReady = SetShellIcon(image, app, running);
         }
         else
             _buttons.Add(visual);
@@ -439,7 +443,8 @@ public partial class DockWindow : Window
 
     internal Task OpenLauncherWindow(DesktopWindow window) => SelectWindow(window);
     internal DockPin PinForInstalled(InstalledApp app) => _session.PinForInstalled(app);
-    internal bool DragLauncherApp(UIElement source, DockPin pin) => _session.DragApp(source, pin);
+    internal bool DragLauncherApp(UIElement source, DockPin pin, ImageSource? icon, Task<ImageSource?>? iconTask) =>
+        _session.DragApp(source, pin, icon, iconTask);
 
     internal Task OpenLauncherPin(PinnedApp app)
     {
@@ -875,7 +880,7 @@ public partial class DockWindow : Window
             if (WithinPressThreshold(point))
                 return;
             _dragging = true;
-            source.Icon.Opacity = .5;
+            source.Icon.Opacity = .36;
             Cursor = Cursors.SizeWE;
             _pointerX = double.NaN;
             DrawFrame(1);
@@ -883,6 +888,7 @@ public partial class DockWindow : Window
         }
 
         var screen = Surface.PointToScreen(point);
+        _session.DragPreview.Move(this, screen, (source.Icon.Child as Image)?.Source, _session.Preferences.IconSize);
         var targetDock = _session.DockForDrop(screen);
         if (_reorderDock != targetDock)
         {
@@ -905,6 +911,7 @@ public partial class DockWindow : Window
         var point = e.GetPosition(Surface);
         var wasDragging = _dragging;
         var screen = Surface.PointToScreen(point);
+        var preview = _session.DragPreview.PoseFor(this);
         var targetDock = wasDragging ? _session.DockForDrop(screen) : null;
         var target = targetDock?.DropTarget(targetDock.Surface.PointFromScreen(screen), source);
         var samePress = WithinPressThreshold(point) || (source.Button.IsLoaded &&
@@ -914,7 +921,7 @@ public partial class DockWindow : Window
         if (target is { } drop)
         {
             _session.MoveApp(source.Id, drop.Button.Id, drop.After, targetDock!.VisibleAppIds);
-            targetDock.AnimateDrop([source.Id], screen);
+            targetDock.AnimateDrop([source.Id], screen, preview);
         }
         if (_positionPending)
             PositionDock();
@@ -960,6 +967,7 @@ public partial class DockWindow : Window
             var entering = _dropMarker.Visibility != Visibility.Visible;
             Canvas.SetLeft(_dropMarker, x);
             _dropMarker.Visibility = Visibility.Visible;
+            MoveDropGap(index + (slot.After ? 1 : 0));
             if (!SystemParameters.ClientAreaAnimation)
                 return;
             if (entering)
@@ -973,13 +981,34 @@ public partial class DockWindow : Window
                     DropAnimation(previous + _dropMarkerOffset.X - x, 0, 125));
         }
         else
+        {
             _dropMarker.Visibility = Visibility.Collapsed;
+            MoveDropGap(null);
+        }
+    }
+
+    private void MoveDropGap(int? index)
+    {
+        if (_dropGapIndex == index)
+            return;
+        _dropGapIndex = index;
+        for (var i = 0; i < _buttons.Count; i++)
+        {
+            var shift = _buttons[i].GapShift;
+            var from = shift.X;
+            var to = index is { } slot && SystemParameters.ClientAreaAnimation
+                ? (i < slot ? -1 : 1) * DropGap / 2 : 0;
+            shift.X = to;
+            if (SystemParameters.ClientAreaAnimation)
+                shift.BeginAnimation(TranslateTransform.XProperty, DropAnimation(from, to, 180));
+        }
     }
 
     private void OnExternalDragOver(object sender, DragEventArgs e)
     {
         var effect = PinDropEffect(e.AllowedEffects);
-        if (effect == DragDropEffects.None || (_session.DraggedApp is null && !DraggedFiles(e.Data).Any(DockPin.IsDroppable)))
+        var file = _session.DraggedApp is null ? DraggedFiles(e.Data).FirstOrDefault(DockPin.IsDroppable) : null;
+        if (effect == DragDropEffects.None || (_session.DraggedApp is null && file is null))
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -992,10 +1021,30 @@ public partial class DockWindow : Window
             _pointerX = double.NaN;
             DrawFrame(1);
             StopRendering();
+            if (file is not null && SystemParameters.ClientAreaAnimation)
+                _ = LoadExternalIcon(file);
         }
-        ShowDropMarker(DropTarget(e.GetPosition(Surface)) ?? (_buttons[0], true));
+        var at = e.GetPosition(Surface);
+        if (_externalIcon is { IsCompletedSuccessfully: true } loaded)
+            _session.DragPreview.Move(this, Surface.PointToScreen(at), loaded.Result, _session.Preferences.IconSize);
+        ShowDropMarker(DropTarget(at) ?? (_buttons[0], true));
         e.Effects = effect;
         e.Handled = true;
+    }
+
+    private async Task LoadExternalIcon(string path)
+    {
+        var load = ShellIcons.LoadFileAsync(path);
+        _externalIcon = load;
+        try
+        {
+            var icon = await load;
+            if (_externalIcon != load || !_externalDragOver || _sessionClosing)
+                return;
+            var mouse = System.Windows.Forms.Cursor.Position;
+            _session.DragPreview.Move(this, new Point(mouse.X, mouse.Y), icon, _session.Preferences.IconSize);
+        }
+        catch (Exception exception) when (exception is System.Runtime.InteropServices.ExternalException or ArgumentException) { }
     }
 
     private void OnExternalDragLeave(object sender, DragEventArgs e)
@@ -1013,6 +1062,8 @@ public partial class DockWindow : Window
     {
         _externalDragVersion++;
         _externalDragOver = false;
+        _externalIcon = null;
+        _session.DragPreview.Hide(this);
         ShowDropMarker(null);
     }
 
@@ -1020,6 +1071,7 @@ public partial class DockWindow : Window
     {
         var position = e.GetPosition(Surface);
         var screen = Surface.PointToScreen(position);
+        var preview = _session.DraggedApp is null ? _session.DragPreview.PoseFor(this) : _session.DragPreview.Pose;
         var target = DropTarget(position);
         ClearExternalDrag();
         e.Handled = true;
@@ -1032,29 +1084,49 @@ public partial class DockWindow : Window
         if (pins.Length == 0)
             return;
         _session.PinApps(pins, target?.Button.Id, target?.After ?? true);
-        AnimateDrop(pins.Select(item => item.Id).ToArray(), screen);
+        AnimateDrop(pins.Select(item => item.Id).ToArray(), screen, preview);
         e.Effects = effect;
     }
 
-    private void AnimateDrop(IReadOnlyList<string> ids, Point screen)
+    private void AnimateDrop(IReadOnlyList<string> ids, Point screen, DragPreviewPose? preview)
     {
         if (!SystemParameters.ClientAreaAnimation)
             return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, async () =>
         {
             if (_sessionClosing)
                 return;
-            foreach (var item in _buttons.Where(button => ids.Contains(button.Id, DockLayout.Keys)))
+            foreach (var item in _buttons.Where(button => ids.Contains(button.Id, DockLayout.Keys)).ToArray())
             {
+                var usesPreview = preview is not null && DockLayout.Keys.Equals(item.Id, ids[0]);
+                if (item.Icon.Child is Image { Source: null } icon)
+                {
+                    if (usesPreview)
+                        icon.Source = preview!.Value.Icon;
+                    else if (item.IconReady is { } ready)
+                        await ready;
+                }
+                if (_sessionClosing || !_buttons.Contains(item))
+                    continue;
                 var bounds = IconBounds(item);
                 if (bounds.IsEmpty)
                     continue;
-                var from = Surface.PointFromScreen(screen);
+                var from = Surface.PointFromScreen(usesPreview ? preview!.Value.Center : screen);
                 var center = Surface.PointFromScreen(new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2));
-                item.Arrival.BeginAnimation(TranslateTransform.XProperty, DropAnimation(from.X - center.X, 0, 240));
-                item.Arrival.BeginAnimation(TranslateTransform.YProperty, DropAnimation(from.Y - center.Y, 0, 240));
-                item.ArrivalScale.BeginAnimation(ScaleTransform.ScaleXProperty, DropAnimation(.72, 1, 240));
-                item.ArrivalScale.BeginAnimation(ScaleTransform.ScaleYProperty, DropAnimation(.72, 1, 240));
+                item.Arrival.BeginAnimation(TranslateTransform.XProperty, DropAnimation(from.X - center.X, 0, 345));
+                item.Arrival.BeginAnimation(TranslateTransform.YProperty, DropAnimation(Math.Min(from.Y - center.Y, -25), 0, 345));
+                var settle = new DoubleAnimationUsingKeyFrames
+                {
+                    FillBehavior = FillBehavior.Stop,
+                    KeyFrames =
+                    {
+                        new DiscreteDoubleKeyFrame(DragPreviewPose.Scale, TimeSpan.Zero),
+                        new EasingDoubleKeyFrame(.92, TimeSpan.FromMilliseconds(255), new CubicEase { EasingMode = EasingMode.EaseOut }),
+                        new EasingDoubleKeyFrame(1, TimeSpan.FromMilliseconds(345), new CubicEase { EasingMode = EasingMode.EaseOut }),
+                    },
+                };
+                item.ArrivalScale.BeginAnimation(ScaleTransform.ScaleXProperty, settle);
+                item.ArrivalScale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
             }
         });
     }
@@ -1070,18 +1142,19 @@ public partial class DockWindow : Window
         data.GetDataPresent(DataFormats.FileDrop, autoConvert: false) &&
         data.GetData(DataFormats.FileDrop, autoConvert: false) is string[] files ? files : [];
 
-    private static DragDropEffects PinDropEffect(DragDropEffects allowed) =>
-        (allowed & DragDropEffects.Link) != 0 ? DragDropEffects.Link : allowed & DragDropEffects.Copy;
+    private DragDropEffects PinDropEffect(DragDropEffects allowed) =>
+        allowed & (_session.DraggedApp is not null ? DragDropEffects.Link : DragDropEffects.Copy);
 
     private void EndDrag()
     {
+        _session.DragPreview.Hide(this);
         _reorderDock?.ShowDropMarker(null);
         _reorderDock = null;
         if (_dragSource is { } source)
             source.Icon.Opacity = 1;
         _dragSource = null;
         _dragging = false;
-        _dropMarker.Visibility = Visibility.Collapsed;
+        ShowDropMarker(null);
         ClearValue(CursorProperty);
         if (Mouse.Captured == Surface)
             Surface.ReleaseMouseCapture();
@@ -1271,8 +1344,9 @@ public partial class DockWindow : Window
 
     private sealed record DockButton(string Id, PinnedApp? App, Func<DesktopWindow, bool> Matches, DockControl Control,
         Border Icon, Button Button, Border Indicator, TranslateTransform Shift,
-        ScaleTransform Scale, TranslateTransform Lift, TranslateTransform Arrival, ScaleTransform ArrivalScale)
+        ScaleTransform Scale, TranslateTransform Lift, TranslateTransform Arrival, ScaleTransform ArrivalScale, TranslateTransform GapShift)
     {
+        public Task? IconReady { get; set; }
         public double Weight { get; set; }
         public bool IsSwitcher => Control == DockControl.Windows;
     }

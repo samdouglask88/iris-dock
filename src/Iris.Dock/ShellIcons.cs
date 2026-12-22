@@ -15,22 +15,25 @@ internal static class ShellIcons
     private const uint GetIcon = 0x007F;
     private const uint AbortIfHung = 2;
 
-    public static Task<ImageSource?> LoadAsync(PinnedApp? app, DesktopWindow? window, InstalledApp? registered = null) => Task.Run(() =>
+    public static Task<ImageSource?> LoadFileAsync(string path) => LoadAsync(() => FromFile(path));
+
+    public static Task<ImageSource?> LoadAsync(PinnedApp? app, DesktopWindow? window, InstalledApp? registered = null) => LoadAsync(() =>
+    {
+        if (app?.Id == "Explorer" && FromStock(StockFolder) is { } folderIcon)
+            return folderIcon;
+        var appId = registered?.Id ?? app?.ShellAppId ?? window?.AppId;
+        if (appId is not null && FromShellApp(appId) is { } packageIcon)
+            return packageIcon;
+        if (window is not null && FromWindow(window.Handle) is { } windowIcon)
+            return windowIcon;
+        return FromFile(window?.Executable) ?? FromFile(app?.AvailableTarget) ??
+            FromFile(registered?.Executable ?? registered?.Id) ?? DefaultIcon();
+    });
+
+    private static Task<ImageSource?> LoadAsync(Func<ImageSource?> read) => Task.Run(() =>
     {
         var initialized = CoInitializeEx(0, 0) >= 0;
-        try
-        {
-            if (app?.Id == "Explorer" && FromStock(StockFolder) is { } folderIcon)
-                return folderIcon;
-            var appId = registered?.Id ?? app?.ShellAppId ?? window?.AppId;
-            if (appId is not null && FromShellApp(appId) is { } packageIcon)
-                return packageIcon;
-            if (window is not null && FromWindow(window.Handle) is { } windowIcon)
-                return windowIcon;
-            if (FromFile(window?.Executable ?? app?.LaunchTarget ?? registered?.Id) is { } fileIcon)
-                return fileIcon;
-            return DefaultIcon();
-        }
+        try { return read(); }
         finally
         {
             if (initialized)

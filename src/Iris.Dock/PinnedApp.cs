@@ -7,8 +7,10 @@ namespace Iris.Dock;
 
 internal sealed record PinnedApp(
     string Id, string Name, string LaunchTarget, Func<DesktopWindow, bool> Matches,
-    string? ShellAppId = null, string? PackageAppId = null, string? RegisteredId = null)
+    string? ShellAppId = null, string? PackageAppId = null, string? RegisteredId = null, string? BackupTarget = null)
 {
+    internal string AvailableTarget => BackupTarget is not null && !File.Exists(LaunchTarget) ? BackupTarget : LaunchTarget;
+
     public void Launch()
     {
         if (RegisteredId is { } registered)
@@ -24,7 +26,7 @@ internal sealed record PinnedApp(
             finally { Marshal.ReleaseComObject(activation); }
             return;
         }
-        using var process = Process.Start(new ProcessStartInfo(LaunchTarget) { UseShellExecute = true });
+        using var process = Process.Start(new ProcessStartInfo(AvailableTarget) { UseShellExecute = true });
     }
 
     [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

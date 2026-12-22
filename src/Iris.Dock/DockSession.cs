@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Iris.Dock;
@@ -18,6 +19,7 @@ internal sealed class DockSession : IDisposable
     private readonly IReadOnlyList<PinnedApp> _defaults = PinnedApp.CreateDefaults();
     private DockLayout _layout;
     private readonly AppUsage _usage = new();
+    internal DockDragPreview DragPreview { get; } = new();
     private bool _layoutNeedsSave;
     private DockOptions? _options;
     private AppLauncher? _launcher;
@@ -103,15 +105,29 @@ internal sealed class DockSession : IDisposable
             (registeredId is not null && DockLayout.Keys.Equals(app.ShellAppId, registeredId))) is { } app
             ? new DockPin(app.Id) : null;
 
-    internal bool DragApp(UIElement source, DockPin pin)
+    internal bool DragApp(UIElement source, DockPin pin, ImageSource? icon, Task<ImageSource?>? iconTask)
     {
         DraggedApp = pin;
+        void Track(object sender, GiveFeedbackEventArgs e) => UpdatePreview();
+        void UpdatePreview()
+        {
+            var mouse = System.Windows.Forms.Cursor.Position;
+            var image = icon ?? (iconTask is { IsCompletedSuccessfully: true } ? iconTask.Result : null);
+            DragPreview.Move(source, new Point(mouse.X, mouse.Y), image, Preferences.IconSize);
+        }
+        source.GiveFeedback += Track;
         try
         {
+            UpdatePreview();
             var data = new DataObject("IrisDock.App", "");
             return DragDrop.DoDragDrop(source, data, DragDropEffects.Link) == DragDropEffects.Link;
         }
-        finally { DraggedApp = null; }
+        finally
+        {
+            source.GiveFeedback -= Track;
+            DraggedApp = null;
+            DragPreview.Hide(source);
+        }
     }
 
     public void RecordUse(PinnedApp app) =>
@@ -147,7 +163,13 @@ internal sealed class DockSession : IDisposable
 
     internal DockWindow? DockForDrop(Point screen) => _docks.Values.FirstOrDefault(dock => dock.ContainsDropPoint(screen));
 
-    private PinnedApp[] ResolvePins() => _layout.Pins.Select(pin => pin.Resolve(_defaults)).OfType<PinnedApp>().ToArray();
+    private PinnedApp[] ResolvePins()
+    {
+        foreach (var pin in _layout.Pins)
+            if (pin.Shortcut is { } path && DockPin.IsShortcut(path))
+                DockShortcut.Preserve(path);
+        return _layout.Pins.Select(pin => pin.Resolve(_defaults)).OfType<PinnedApp>().ToArray();
+    }
 
     private void SetLayout(DockLayout layout)
     {
@@ -513,6 +535,7 @@ internal sealed class DockSession : IDisposable
         foreach (var dock in _docks.Values.ToArray())
             dock.CloseForSession();
         _docks.Clear();
+        DragPreview.Dispose();
         StopReplacement();
     }
 }
