@@ -18,12 +18,11 @@ internal static class DisplayBrightness
 
     private static (int Level, bool Applied)? ReadInternal(DisplayMonitor monitor, int? value)
     {
-        var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
-        if (!EnumDisplayDevices(monitor.Device, 0, ref device, 1))
+        if (monitor.HardwareId is not { } hardwareId)
             return null;
         // EDD_GET_DEVICE_INTERFACE_NAME gives a PnP interface path. WMI uses the
         // same device instance path followed by an instance number.
-        var parts = device.DeviceId.Split('#');
+        var parts = hardwareId.Split('#');
         if (parts.Length < 4 || !parts[0].StartsWith(@"\\?\", StringComparison.Ordinal))
             return null;
         var instance = $@"{parts[0][4..]}\{parts[1]}\{parts[2]}";
@@ -89,25 +88,11 @@ internal static class DisplayBrightness
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct DisplayDevice
-    {
-        public int Size;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
-        public uint StateFlags;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceId;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct PhysicalMonitor
     {
         public nint Handle;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
     }
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice display, uint flags);
 
     [DllImport("dxva2.dll")]
     private static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(nint monitor, out uint count);

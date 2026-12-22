@@ -6,6 +6,7 @@ namespace Iris.Dock;
 internal sealed class DockSession : IDisposable
 {
     private readonly Dictionary<string, DockWindow> _docks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TopBarWindow> _topBars = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly DispatcherTimer _trayPosition = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly MinimizeEvents _windowEvents;
@@ -21,6 +22,7 @@ internal sealed class DockSession : IDisposable
     private TaskbarReplacement? _replacement;
     private bool _ownsTaskbars;
     private bool _disposed;
+    private bool _topBarRefreshQueued;
 
     public DockSession()
     {
@@ -105,7 +107,7 @@ internal sealed class DockSession : IDisposable
             return;
         }
 
-        var options = new DockOptions(Preferences, ApplyPreferences);
+        var options = new DockOptions(Preferences, ApplyPreferences, DisplayMonitor.All());
         _options = options;
         options.Closed += (_, _) => _options = null;
         options.ShowDialog();
@@ -116,6 +118,7 @@ internal sealed class DockSession : IDisposable
         Preferences = preferences;
         foreach (var dock in _docks.Values)
             dock.UpdateAppearance();
+        SyncTopBars(DisplayMonitor.All(), Capture());
         if (preferences.ReplaceTaskbar && _replacement is null)
             _ = StartReplacement();
         else if (!preferences.ReplaceTaskbar && _replacement is not null)
@@ -132,7 +135,7 @@ internal sealed class DockSession : IDisposable
             ToggleLauncher(dock);
     }
 
-    public void ToggleLauncher(DockWindow dock)
+    public void ToggleLauncher(DockWindow dock, TopBarAnchor? topAnchor = null)
     {
         if (_launcher is { } previous)
         {
@@ -158,7 +161,7 @@ internal sealed class DockSession : IDisposable
                 ShellIcon: new Lazy<Task<System.Windows.Media.ImageSource?>>(() => ShellIcons.LoadAsync(app, null)),
                 RegisteredId: app.ShellAppId, Executable: app.LaunchTarget));
         var entries = pins.Concat(running).Concat(used).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
-        var launcher = new AppLauncher(dock, entries, InstalledApps.ReadAsync(), _usage, Preferences);
+        var launcher = new AppLauncher(dock, entries, InstalledApps.ReadAsync(), _usage, Preferences, topAnchor);
         _launcher = launcher;
         launcher.Closed += (_, _) =>
         {
@@ -236,8 +239,61 @@ internal sealed class DockSession : IDisposable
         }
 
         var snapshot = Capture();
+        SyncTopBars(monitors, snapshot);
         foreach (var dock in _docks.Values)
             dock.RefreshIndicators(snapshot);
+    }
+
+    internal void CloseLauncherAt(TopBarWindow bar)
+    {
+        if (_launcher?.TopBar == bar)
+            _launcher.Close();
+    }
+
+    internal void QueueTopBarRefresh()
+    {
+        if (_disposed || _topBarRefreshQueued)
+            return;
+        _topBarRefreshQueued = true;
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _topBarRefreshQueued = false;
+            if (!_disposed)
+                SyncTopBars(DisplayMonitor.All(), Capture());
+        });
+    }
+
+    private void SyncTopBars(IReadOnlyList<DisplayMonitor> monitors, DesktopSnapshot snapshot)
+    {
+        var enabled = monitors.Where(monitor =>
+            Preferences.TopBarMonitors.Contains(monitor.PreferenceId, StringComparer.OrdinalIgnoreCase) &&
+            _docks.ContainsKey(monitor.Device)).ToArray();
+        foreach (var removed in _topBars.Keys.Except(enabled.Select(monitor => monitor.Device), StringComparer.OrdinalIgnoreCase).ToArray())
+        {
+            var bar = _topBars[removed];
+            _topBars.Remove(removed);
+            bar.Close();
+        }
+        if (enabled.Length == 0)
+            return;
+
+        var visibleApps = snapshot.Windows.Where(window => !DesktopWindows.IsMinimized(window.Handle))
+            .GroupBy(window => DisplayMonitor.HandleForWindow(window.Handle))
+            .ToDictionary(monitor => monitor.Key, monitor => monitor.First());
+        foreach (var monitor in enabled)
+        {
+            if (!_topBars.TryGetValue(monitor.Device, out var bar))
+            {
+                bar = new TopBarWindow(this, _docks[monitor.Device], monitor);
+                _topBars.Add(monitor.Device, bar);
+            }
+            var app = visibleApps.GetValueOrDefault(monitor.Handle);
+            var fullScreen = DesktopWindows.IsFullScreen(snapshot.Foreground, monitor.Bounds) ||
+                (app is not null && DesktopWindows.IsFullScreen(app.Handle, monitor.Bounds));
+            var title = app is null ? "Área de trabalho" :
+                _defaults.FirstOrDefault(pin => pin.Matches(app))?.Name ?? app.Title;
+            bar.UpdateMonitor(monitor, title, fullScreen);
+        }
     }
 
     public async Task ToggleReplacement()
@@ -316,6 +372,9 @@ internal sealed class DockSession : IDisposable
         _tray.Visible = false;
         _tray.ContextMenuStrip?.Dispose();
         _tray.Dispose();
+        foreach (var bar in _topBars.Values)
+            bar.Close();
+        _topBars.Clear();
         foreach (var dock in _docks.Values.ToArray())
             dock.CloseForSession();
         _docks.Clear();

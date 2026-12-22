@@ -510,16 +510,25 @@ public partial class DockWindow : Window
     private DockButton? FindButton(DesktopWindow window) => _buttons.FirstOrDefault(button => button.Matches(window));
     private DockButton SwitcherButton => _buttons.First(button => button.IsSwitcher);
 
-    private void OpenMenu(DockButton visual, IReadOnlyList<DesktopWindow> windows, bool includeCommands)
+    internal void ShowWindowsAt(FrameworkElement anchor) =>
+        OpenMenu(SwitcherButton, MatchingWindows(SwitcherButton, _session.Capture()), includeCommands: false, anchor);
+
+    internal void CloseMenuAt(FrameworkElement anchor)
+    {
+        if (_menu?.PlacementTarget == anchor)
+            _menu.IsOpen = false;
+    }
+
+    private void OpenMenu(DockButton visual, IReadOnlyList<DesktopWindow> windows, bool includeCommands, FrameworkElement? anchor = null)
     {
         if (_menu is not null)
             _menu.IsOpen = false;
 
         var menu = new ContextMenu
         {
-            PlacementTarget = visual.Button,
-            Placement = PlacementMode.Top,
-            VerticalOffset = -6,
+            PlacementTarget = anchor ?? visual.Button,
+            Placement = anchor is null ? PlacementMode.Top : PlacementMode.Bottom,
+            VerticalOffset = anchor is null ? -6 : 6,
             MaxHeight = Math.Max(100, SystemParameters.WorkArea.Height - Height),
             MaxWidth = 430,
         };

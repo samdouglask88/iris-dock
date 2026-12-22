@@ -14,12 +14,15 @@ internal sealed record LauncherEntry(string Id, string Name, string Section, Fun
     ImageSource? Icon = null, Lazy<Task<ImageSource?>>? ShellIcon = null,
     string? RegisteredId = null, string? Executable = null);
 
+internal sealed record TopBarAnchor(TopBarWindow Bar, FrameworkElement Button, bool PreferControls);
+
 public partial class AppLauncher : Window
 {
     private readonly DockWindow _dock;
     private readonly LauncherEntry[] _immediate;
     private readonly AppUsage _usage;
     private readonly DockPreferences _design;
+    private readonly TopBarAnchor? _topAnchor;
     private Rect _panelBounds = Rect.Empty;
     private LauncherEntry[] _installed = [];
     private LauncherEntry[] _entries;
@@ -28,15 +31,17 @@ public partial class AppLauncher : Window
     private bool _opening;
 
     internal DockWindow Dock => _dock;
+    internal TopBarWindow? TopBar => _topAnchor?.Bar;
 
     internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>> installed, AppUsage usage,
-        DockPreferences design)
+        DockPreferences design, TopBarAnchor? topAnchor = null)
     {
         _dock = dock;
         _immediate = immediate;
         _entries = immediate;
         _usage = usage;
         _design = design;
+        _topAnchor = topAnchor;
         InitializeComponent();
         InitializeGlass();
         InitializeSystemControls();
@@ -47,7 +52,13 @@ public partial class AppLauncher : Window
         Loaded += async (_, _) =>
         {
             PositionNearDock();
-            Query.Focus();
+            if (_topAnchor?.PreferControls == true)
+            {
+                OutputToggle.BringIntoView();
+                OutputToggle.Focus();
+            }
+            else
+                Query.Focus();
             if (SystemParameters.ClientAreaAnimation)
             {
                 var duration = TimeSpan.FromMilliseconds(165);
@@ -81,13 +92,15 @@ public partial class AppLauncher : Window
         var h = new WindowInteropHelper(this).Handle;
         if (h == 0 || _closed)
             return;
-        var (anchor, work) = _dock.LauncherPlacement();
+        var (anchor, work) = _topAnchor is { } topBar ? topBar.Bar.PopupPlacement(topBar.Button) : _dock.LauncherPlacement();
         var dpi = VisualTreeHelper.GetDpi(this);
         Width = Math.Clamp((work.Width - 20) / dpi.DpiScaleX, MinWidth, 624);
-        Height = Math.Clamp((anchor.Y - work.Top - 24) / dpi.DpiScaleY, MinHeight, 400);
+        var room = _topAnchor is null ? anchor.Y - work.Top : work.Bottom - anchor.Y;
+        Height = Math.Clamp((room - 24) / dpi.DpiScaleY, MinHeight, 400);
         var left = Math.Clamp(anchor.X - Width * dpi.DpiScaleX / 2, work.Left,
             Math.Max(work.Left, work.Right - Width * dpi.DpiScaleX));
-        var top = Math.Max(work.Top, anchor.Y - Height * dpi.DpiScaleY - 9);
+        var top = _topAnchor is null ? Math.Max(work.Top, anchor.Y - Height * dpi.DpiScaleY - 9)
+            : Math.Clamp(anchor.Y + 9, work.Top, Math.Max(work.Top, work.Bottom - Height * dpi.DpiScaleY));
         _panelBounds = new Rect(Math.Round(left), Math.Round(top),
             Math.Round(Width * dpi.DpiScaleX), Math.Round(Height * dpi.DpiScaleY));
         DisplayMonitor.MoveWindow(h, (int)_panelBounds.X, (int)_panelBounds.Y);

@@ -18,6 +18,8 @@ O Íris começa a funcionar assim que abre e fica na área de notificação. Em 
 
 O Íris oculta as barras do Windows em todos os monitores enquanto a substituição está ativa. Clique no símbolo do Windows no dock ou pressione **Win** para abrir o painel. Os apps mais usados pelo Íris aparecem primeiro, com a frequência salva no computador. Clique em **Volume** para escolher uma saída de áudio conectada. O brilho é ajustado no monitor em que o painel foi aberto e depende do suporte do monitor ao controle pelo Windows. O Bluetooth só aparece se o Windows detectar um adaptador. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
 
+Em **Configurações → Barra superior**, escolha os monitores que terão a barra. Ela mostra a janela em uso, atalhos para busca e janelas, rede, volume, calendário e bateria quando disponível. A barra reserva uma faixa no topo e se recolhe automaticamente no monitor em que um app estiver em tela cheia.
+
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 
 ```powershell

@@ -138,6 +138,25 @@ internal static class DesktopWindows
     public static bool MinimizeWindow(nint handle) => Exists(handle) && ShowWindowAsync(handle, Minimize);
     public static nint Foreground => GetAncestor(GetForegroundWindow(), 2);
 
+    public static bool IsFullScreen(nint handle, Rect monitor)
+    {
+        const int Style = -16, Caption = 0x00C00000;
+        if (handle == 0 || handle == GetShellWindow() || !IsWindowVisible(handle) || IsCloaked(handle) ||
+            (IsZoomed(handle) && (GetWindowLong(handle, Style) & Caption) != 0))
+            return false;
+
+        // DWM bounds omit the invisible resize frame of a maximized window.
+        var bounds = VisualBounds(handle);
+        const int tolerance = 2;
+        if (bounds.IsEmpty || bounds.Left > monitor.Left + tolerance || bounds.Top > monitor.Top + tolerance ||
+            bounds.Right < monitor.Right - tolerance || bounds.Bottom < monitor.Bottom - tolerance)
+            return false;
+
+        var className = new StringBuilder(128);
+        GetClassName(handle, className, className.Capacity);
+        return className.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
+    }
+
     public static Rect VisualBounds(nint handle)
     {
         if (!IsWindow(handle) || IsIconic(handle))
@@ -199,7 +218,13 @@ internal static class DesktopWindows
     private static extern bool IsIconic(nint handle);
 
     [DllImport("user32.dll")]
+    private static extern bool IsZoomed(nint handle);
+
+    [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern nint GetShellWindow();
 
     [DllImport("user32.dll")]
     private static extern nint GetAncestor(nint handle, uint flags);

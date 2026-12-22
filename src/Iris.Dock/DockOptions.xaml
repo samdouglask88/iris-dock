@@ -109,6 +109,17 @@
       </StackPanel>
     </Border>
     </TabItem>
+    <TabItem Header="Barra superior">
+      <Border Padding="16,13,16,15" Background="#FF202D34" CornerRadius="12">
+        <StackPanel>
+          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
+                     Text="Escolha as telas que terão a barra superior. Ela se recolhe em tela cheia." />
+          <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="MonitorChoices" />
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+    </TabItem>
     </TabControl>
     <DockPanel Margin="0,16,0,0" LastChildFill="False">
       <Button DockPanel.Dock="Left" Content="Restaurar padrões" Click="RestoreDefaults" />
