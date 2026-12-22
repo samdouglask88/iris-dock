@@ -122,10 +122,42 @@
             <DockPanel LastChildFill="True" Margin="0,0,0,8">
               <Button x:Name="MonthBack" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="‹"
                       Click="OnMonthBack" AutomationProperties.Name="Mês anterior" />
-              <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="›"
+              <Button x:Name="MonthNext" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="›"
                       Click="OnMonthNext" AutomationProperties.Name="Próximo mês" />
-              <TextBlock x:Name="MonthTitle" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" />
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button x:Name="MonthTitle" Style="{StaticResource BarButton}" Click="OnPickMonth" FontWeight="SemiBold"
+                        ToolTip="Escolher mês" AutomationProperties.HelpText="Abre a lista de meses" />
+                <TextBlock Text="de" VerticalAlignment="Center" Foreground="#FFABD0E1" />
+                <Button x:Name="YearTitle" Style="{StaticResource BarButton}" Click="OnPickYear" FontWeight="SemiBold"
+                        ToolTip="Escolher ano" AutomationProperties.HelpText="Abre a lista de anos" />
+              </StackPanel>
             </DockPanel>
+            <ItemsControl x:Name="PeriodChoices" Visibility="Collapsed"
+                          KeyboardNavigation.DirectionalNavigation="Cycle"
+                          AutomationProperties.Name="Período do calendário">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button x:Name="PeriodButton" Content="{Binding Label}" Tag="{Binding Value}" Click="OnPeriodChoice"
+                          AutomationProperties.Name="{Binding Name}" Height="31" Margin="2">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                        <Setter Property="Background" Value="#FF213C4E" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Current}" Value="True">
+                            <Setter Property="Background" Value="#FF365E73" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel x:Name="CalendarDaysView">
             <UniformGrid Columns="7" Margin="0,0,0,3" TextElement.Foreground="#FFABD0E1">
               <TextBlock Text="Seg" TextAlignment="Center" />
               <TextBlock Text="Ter" TextAlignment="Center" />
@@ -135,23 +167,49 @@
               <TextBlock Text="Sáb" TextAlignment="Center" />
               <TextBlock Text="Dom" TextAlignment="Center" />
             </UniformGrid>
-            <ItemsControl x:Name="Days">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border x:Name="Day" Margin="2" CornerRadius="6" Height="25">
-                    <TextBlock x:Name="DayLabel" Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Border>
-                  <DataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding Today}" Value="True">
-                      <Setter TargetName="Day" Property="Background" Value="#FFA0E5F6" />
-                      <Setter TargetName="DayLabel" Property="Foreground" Value="#FF142C3E" />
-                      <Setter TargetName="DayLabel" Property="FontWeight" Value="SemiBold" />
-                    </DataTrigger>
-                  </DataTemplate.Triggers>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <ListBox x:Name="Days" Background="Transparent" BorderThickness="0"
+                     Foreground="#FFF0F8FC" SelectedValuePath="Date" SelectionChanged="OnDaySelected"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Dias do mês">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                  <Setter Property="IsEnabled" Value="{Binding Available}" />
+                  <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Day" Margin="2" CornerRadius="6" Height="25" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="1">
+                          <TextBlock x:Name="DayLabel" Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <DataTrigger Binding="{Binding Today}" Value="True">
+                            <Setter TargetName="Day" Property="BorderBrush" Value="#FFA0E5F6" />
+                            <Setter TargetName="DayLabel" Property="FontWeight" Value="SemiBold" />
+                          </DataTrigger>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Day" Property="Background" Value="#FF315267" />
+                          </Trigger>
+                          <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Day" Property="Background" Value="#FFA0E5F6" />
+                            <Setter TargetName="DayLabel" Property="Foreground" Value="#FF142C3E" />
+                            <Setter TargetName="DayLabel" Property="FontWeight" Value="SemiBold" />
+                          </Trigger>
+                          <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Day" Property="BorderBrush" Value="#FFE3F7FE" />
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+            </ListBox>
+            <TextBlock x:Name="SelectedDateLabel" Foreground="#FFABD0E1" HorizontalAlignment="Center"
+                       Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </Popup>

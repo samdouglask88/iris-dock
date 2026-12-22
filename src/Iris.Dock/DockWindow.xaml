@@ -26,10 +26,20 @@
         </Border>
       </Viewbox>
     </ControlTemplate>
+    <Style x:Key="DockKeyboardFocus">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border Margin="1" CornerRadius="9" BorderBrush="#FFE6F7FF" BorderThickness="1" />
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="DockButton" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource DockKeyboardFocus}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -38,9 +48,6 @@
               <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#FFE6F7FF" />
-              </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.72" />
               </Trigger>

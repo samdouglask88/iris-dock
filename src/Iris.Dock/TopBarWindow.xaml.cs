@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -21,6 +22,10 @@ public partial class TopBarWindow : Window
     private DisplayMonitor _monitor;
     private WorkAreaReservation? _reservation;
     private DateTime _month;
+    private DateTime _selectedDate;
+    private CalendarView _calendarView;
+    private int _firstYear;
+    private long _clockDismissedAt = long.MinValue / 2;
     private bool _closed;
     private long _retryReservationAt;
     internal bool SuppressedByFullScreen { get; private set; }
@@ -47,6 +52,7 @@ public partial class TopBarWindow : Window
             ForegroundApp.MaxWidth = compact ? Math.Max(50, ActualWidth / 4) : 240;
             UpdateClock();
         };
+        PreviewKeyDown += OnCalendarKey;
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshReservation);
     }
 
@@ -227,42 +233,150 @@ public partial class TopBarWindow : Window
 
     private void OnClock(object sender, RoutedEventArgs e)
     {
-        if (ClockButton.IsChecked != true)
+        if (ClockButton.IsChecked != true || Environment.TickCount64 - _clockDismissedAt < 250)
         {
+            ClockButton.IsChecked = false;
             CalendarPopup.IsOpen = false;
             return;
         }
-        _month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        DrawCalendar();
+        _selectedDate = DateTime.Today;
+        _month = _selectedDate.AddDays(1 - _selectedDate.Day);
+        ShowCalendarView(CalendarView.Days);
         CalendarPopup.IsOpen = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (CalendarPopup.IsOpen)
-                MonthBack.Focus();
+                Keyboard.Focus(MonthBack);
         });
     }
 
-    private void OnMonthBack(object sender, RoutedEventArgs e) { _month = _month.AddMonths(-1); DrawCalendar(); }
-    private void OnMonthNext(object sender, RoutedEventArgs e) { _month = _month.AddMonths(1); DrawCalendar(); }
-    private void OnCalendarClosed(object? sender, EventArgs e) => ClockButton.IsChecked = false;
+    private void OnMonthBack(object sender, RoutedEventArgs e) => NavigateCalendar(-1);
+    private void OnMonthNext(object sender, RoutedEventArgs e) => NavigateCalendar(1);
+
+    private void NavigateCalendar(int direction)
+    {
+        switch (_calendarView)
+        {
+            case CalendarView.Days:
+                _month = _month.AddMonths(direction);
+                break;
+            case CalendarView.Months:
+                _month = _month.AddYears(direction);
+                break;
+            case CalendarView.Years:
+                _firstYear += direction * 12;
+                break;
+        }
+        DrawCalendar();
+    }
+
+    private void OnPickMonth(object sender, RoutedEventArgs e) =>
+        ShowCalendarView(_calendarView == CalendarView.Months ? CalendarView.Days : CalendarView.Months);
+
+    private void OnPickYear(object sender, RoutedEventArgs e) =>
+        ShowCalendarView(_calendarView == CalendarView.Years ? CalendarView.Days : CalendarView.Years);
+
+    private void ShowCalendarView(CalendarView view)
+    {
+        _calendarView = view;
+        if (view == CalendarView.Years)
+            _firstYear = (_month.Year - 1) / 12 * 12 + 1;
+        DrawCalendar();
+    }
+
+    private void OnPeriodChoice(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: int value })
+            return;
+        var choosingYear = _calendarView == CalendarView.Years;
+        _month = choosingYear ? new DateTime(value, _month.Month, 1) : new DateTime(_month.Year, value, 1);
+        ShowCalendarView(CalendarView.Days);
+        (choosingYear ? YearTitle : MonthTitle).Focus();
+    }
+    private void OnCalendarClosed(object? sender, EventArgs e)
+    {
+        // Popup mouse capture may dismiss it before the clock receives its click.
+        if (Mouse.LeftButton == MouseButtonState.Pressed &&
+            new Rect(ClockButton.RenderSize).Contains(Mouse.GetPosition(ClockButton)))
+            _clockDismissedAt = Environment.TickCount64;
+        ClockButton.IsChecked = false;
+    }
+
+    private void OnDaySelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (Days.SelectedItem is CalendarDay { Date: { } date })
+        {
+            _selectedDate = date;
+            UpdateSelectedDate();
+        }
+    }
+
+    private void UpdateSelectedDate()
+    {
+        SelectedDateLabel.Text = _selectedDate.ToString("D", Portuguese);
+        SelectedDateLabel.Visibility = Days.SelectedItem is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnCalendarKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && CalendarPopup.IsOpen)
         {
             e.Handled = true;
+            if (_calendarView != CalendarView.Days)
+            {
+                var picker = _calendarView == CalendarView.Years ? YearTitle : MonthTitle;
+                ShowCalendarView(CalendarView.Days);
+                picker.Focus();
+                return;
+            }
             CalendarPopup.IsOpen = false;
+            ClockButton.Focus();
         }
     }
 
     private void DrawCalendar()
     {
-        MonthTitle.Text = _month.ToString("MMMM 'de' yyyy", Portuguese);
+        MonthTitle.Content = _month.ToString("MMMM", Portuguese);
+        YearTitle.Content = _month.ToString("yyyy", Portuguese);
+        var showingDays = _calendarView == CalendarView.Days;
+        CalendarDaysView.Visibility = showingDays ? Visibility.Visible : Visibility.Collapsed;
+        PeriodChoices.Visibility = showingDays ? Visibility.Collapsed : Visibility.Visible;
+        SetCalendarNavigation();
+        if (!showingDays)
+        {
+            PeriodChoices.ItemsSource = _calendarView == CalendarView.Months
+                ? Enumerable.Range(1, 12).Select(month => new CalendarPeriod(month,
+                    Portuguese.DateTimeFormat.GetAbbreviatedMonthName(month).TrimEnd('.'),
+                    Portuguese.DateTimeFormat.GetMonthName(month), month == _month.Month)).ToArray()
+                : Enumerable.Range(_firstYear, Math.Min(12, 10000 - _firstYear)).Select(year =>
+                    new CalendarPeriod(year, year.ToString(Portuguese), year.ToString(Portuguese), year == _month.Year)).ToArray();
+            return;
+        }
         var offset = ((int)_month.DayOfWeek + 6) % 7;
-        var days = Enumerable.Repeat(new CalendarDay("", false), offset).Concat(
+        var days = Enumerable.Repeat(new CalendarDay(null), offset).Concat(
             Enumerable.Range(1, DateTime.DaysInMonth(_month.Year, _month.Month))
-                .Select(day => new CalendarDay(day.ToString(Portuguese), _month.AddDays(day - 1) == DateTime.Today)));
+                .Select(day => new CalendarDay(_month.AddDays(day - 1))));
         Days.ItemsSource = days.ToArray();
+        Days.SelectedValue = _selectedDate;
+        UpdateSelectedDate();
+    }
+
+    private void SetCalendarNavigation()
+    {
+        var (back, next) = _calendarView switch
+        {
+            CalendarView.Months => ("Ano anterior", "Próximo ano"),
+            CalendarView.Years => ("Anos anteriores", "Próximos anos"),
+            _ => ("Mês anterior", "Próximo mês"),
+        };
+        AutomationProperties.SetName(MonthBack, back);
+        AutomationProperties.SetName(MonthNext, next);
+        MonthBack.ToolTip = back;
+        MonthNext.ToolTip = next;
+        MonthBack.IsEnabled = _calendarView == CalendarView.Years ? _firstYear > 1 :
+            _month.Year > 1 || _calendarView == CalendarView.Days && _month.Month > 1;
+        MonthNext.IsEnabled = _calendarView == CalendarView.Years ? _firstYear + 12 <= 9999 :
+            _month.Year < 9999 || _calendarView == CalendarView.Days && _month.Month < 12;
     }
 
     private void ClosePopups()
@@ -280,5 +394,15 @@ public partial class TopBarWindow : Window
         base.OnClosing(e);
     }
 
-    private sealed record CalendarDay(string Number, bool Today);
+    private enum CalendarView { Days, Months, Years }
+
+    private sealed record CalendarPeriod(int Value, string Label, string Name, bool Current);
+
+    private sealed record CalendarDay(DateTime? Date)
+    {
+        public string Number => Date?.Day.ToString(Portuguese) ?? "";
+        public string Label => Date?.ToString("D", Portuguese) ?? "";
+        public bool Today => Date == DateTime.Today;
+        public bool Available => Date is not null;
+    }
 }

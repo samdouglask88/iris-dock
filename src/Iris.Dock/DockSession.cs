@@ -21,6 +21,7 @@ internal sealed class DockSession : IDisposable
     private bool _layoutNeedsSave;
     private DockOptions? _options;
     private AppLauncher? _launcher;
+    private DockWindow? _closedLauncherDock;
     private TopBarAnchor? _closedLauncherAnchor;
     private long _launcherClosedAt;
     private TaskbarReplacement? _replacement;
@@ -144,6 +145,8 @@ internal sealed class DockSession : IDisposable
 
     private IEnumerable<string> VisibleAppIds() => _docks.Values.SelectMany(dock => dock.VisibleAppIds);
 
+    internal DockWindow? DockForDrop(Point screen) => _docks.Values.FirstOrDefault(dock => dock.ContainsDropPoint(screen));
+
     private PinnedApp[] ResolvePins() => _layout.Pins.Select(pin => pin.Resolve(_defaults)).OfType<PinnedApp>().ToArray();
 
     private void SetLayout(DockLayout layout)
@@ -216,7 +219,8 @@ internal sealed class DockSession : IDisposable
                 return;
         }
         // A click on the dock can deactivate the panel before its click handler runs.
-        else if (_closedLauncherAnchor == topAnchor && Environment.TickCount64 - _launcherClosedAt < 220)
+        else if (_closedLauncherDock == dock && _closedLauncherAnchor == topAnchor &&
+            Environment.TickCount64 - _launcherClosedAt < 220)
             return;
 
         var showApps = topAnchor is null or { Section: LauncherSection.Apps };
@@ -226,6 +230,7 @@ internal sealed class DockSession : IDisposable
         launcher.Closed += (_, _) =>
         {
             _launcher = null;
+            _closedLauncherDock = dock;
             _closedLauncherAnchor = topAnchor;
             _launcherClosedAt = Environment.TickCount64;
         };
@@ -277,7 +282,9 @@ internal sealed class DockSession : IDisposable
 
     private void PositionAboveTray()
     {
-        var visible = TaskbarReplacement.VisibleTrayBounds();
+        // Explorer can momentarily show its bar while replacement is active.
+        // Keep the dock anchored through that flash instead of moving the hit targets.
+        IReadOnlyList<Rect> visible = _ownsTaskbars ? [] : TaskbarReplacement.VisibleTrayBounds();
         foreach (var dock in _docks.Values)
             dock.PositionAboveTray(visible);
     }
@@ -457,6 +464,7 @@ internal sealed class DockSession : IDisposable
         _ownsTaskbars = true;
         foreach (var dock in _docks.Values)
             dock.ReserveForReplacement();
+        PositionAboveTray();
     }
 
     private void StopReplacement()
