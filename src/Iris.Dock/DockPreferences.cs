@@ -16,7 +16,12 @@ internal sealed record DockPreferences
     public int DesignVersion { get; init; }
     public bool AnimateWindows { get; init; } = true;
     public bool ReplaceTaskbar { get; init; } = true;
-    public string[] TopBarMonitors { get; init; } = [];
+    // Null follows the primary display. An empty list is an explicit opt-out.
+    public string[]? TopBarMonitors { get; init; }
+
+    internal bool ShowsTopBarOn(DisplayMonitor monitor) => TopBarMonitors is { } selected
+        ? selected.Contains(monitor.PreferenceId, StringComparer.OrdinalIgnoreCase)
+        : monitor.IsPrimary;
 
     internal static string SettingsDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IrisDock");
@@ -36,7 +41,7 @@ internal sealed record DockPreferences
                         ? DefaultMagnification : Math.Clamp(saved.Magnification, 0, MaxMagnification),
                     GlassOpacity = Math.Clamp(saved.GlassOpacity, 20, 95),
                     GlassCorners = Math.Clamp(saved.GlassCorners, 10, 32),
-                    TopBarMonitors = (saved.TopBarMonitors ?? []).Where(id => !string.IsNullOrWhiteSpace(id))
+                    TopBarMonitors = saved.TopBarMonitors?.Where(id => !string.IsNullOrWhiteSpace(id))
                         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
                     DesignVersion = 1,
                 };

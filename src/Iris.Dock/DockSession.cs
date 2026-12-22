@@ -12,6 +12,7 @@ internal sealed class DockSession : IDisposable
     private readonly MinimizeEvents _windowEvents;
     private readonly WindowsKeyTap _windowsKey;
     private readonly System.Windows.Forms.NotifyIcon _tray;
+    private readonly System.Drawing.Icon _trayIcon;
     private readonly IReadOnlyList<PinnedApp> _defaults = PinnedApp.CreateDefaults();
     private DockLayout _layout;
     private readonly AppUsage _usage = new();
@@ -38,10 +39,13 @@ internal sealed class DockSession : IDisposable
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Opções do Íris", null, (_, _) => ShowOptions());
         menu.Items.Add("Fechar Íris Dock", null, (_, _) => Exit());
+        using var iconStream = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/iris.ico")).Stream;
+        using var sourceIcon = new System.Drawing.Icon(iconStream, 16, 16);
+        _trayIcon = (System.Drawing.Icon)sourceIcon.Clone();
         _tray = new System.Windows.Forms.NotifyIcon
         {
             Text = "Íris Dock",
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = _trayIcon,
             ContextMenuStrip = menu,
         };
         _tray.DoubleClick += (_, _) => ShowOptions();
@@ -107,7 +111,8 @@ internal sealed class DockSession : IDisposable
             return;
         }
 
-        var options = new DockOptions(Preferences, ApplyPreferences, DisplayMonitor.All());
+        var icons = (ForWindow(DesktopWindows.Foreground) ?? _docks.Values.FirstOrDefault())?.PreviewIcons() ?? [];
+        var options = new DockOptions(Preferences, ApplyPreferences, icons, DisplayMonitor.All(), TopBarState);
         _options = options;
         options.Closed += (_, _) => _options = null;
         options.ShowDialog();
@@ -265,9 +270,7 @@ internal sealed class DockSession : IDisposable
 
     private void SyncTopBars(IReadOnlyList<DisplayMonitor> monitors, DesktopSnapshot snapshot)
     {
-        var enabled = monitors.Where(monitor =>
-            Preferences.TopBarMonitors.Contains(monitor.PreferenceId, StringComparer.OrdinalIgnoreCase) &&
-            _docks.ContainsKey(monitor.Device)).ToArray();
+        var enabled = monitors.Where(monitor => Preferences.ShowsTopBarOn(monitor) && _docks.ContainsKey(monitor.Device)).ToArray();
         foreach (var removed in _topBars.Keys.Except(enabled.Select(monitor => monitor.Device), StringComparer.OrdinalIgnoreCase).ToArray())
         {
             var bar = _topBars[removed];
@@ -275,7 +278,10 @@ internal sealed class DockSession : IDisposable
             bar.Close();
         }
         if (enabled.Length == 0)
+        {
+            _options?.UpdateMonitorHints();
             return;
+        }
 
         var visibleApps = snapshot.Windows.Where(window => !DesktopWindows.IsMinimized(window.Handle))
             .GroupBy(window => DisplayMonitor.HandleForWindow(window.Handle))
@@ -294,6 +300,18 @@ internal sealed class DockSession : IDisposable
                 _defaults.FirstOrDefault(pin => pin.Matches(app))?.Name ?? app.Title;
             bar.UpdateMonitor(monitor, title, fullScreen);
         }
+        _options?.UpdateMonitorHints();
+    }
+
+    private TopBarVisibility TopBarState(DisplayMonitor monitor)
+    {
+        if (!Preferences.ShowsTopBarOn(monitor))
+            return TopBarVisibility.Off;
+        if (!_topBars.TryGetValue(monitor.Device, out var bar))
+            return TopBarVisibility.Waiting;
+        if (bar.SuppressedByFullScreen)
+            return TopBarVisibility.FullScreen;
+        return bar.IsVisible ? TopBarVisibility.Visible : TopBarVisibility.Waiting;
     }
 
     public async Task ToggleReplacement()
@@ -372,6 +390,7 @@ internal sealed class DockSession : IDisposable
         _tray.Visible = false;
         _tray.ContextMenuStrip?.Dispose();
         _tray.Dispose();
+        _trayIcon.Dispose();
         foreach (var bar in _topBars.Values)
             bar.Close();
         _topBars.Clear();

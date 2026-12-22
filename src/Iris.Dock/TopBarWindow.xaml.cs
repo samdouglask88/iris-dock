@@ -3,16 +3,18 @@ using System.Globalization;
 using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Iris.Dock;
 
 public partial class TopBarWindow : Window
 {
-    private const double BarHeight = 36;
+    private const double BarHeight = 26;
     private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR");
     private readonly DockSession _session;
     private readonly DockWindow _dock;
@@ -22,6 +24,7 @@ public partial class TopBarWindow : Window
     private DateTime _month;
     private bool _closed;
     private long _retryReservationAt;
+    internal bool SuppressedByFullScreen { get; private set; }
 
     internal TopBarWindow(DockSession session, DockWindow dock, DisplayMonitor monitor)
     {
@@ -29,6 +32,14 @@ public partial class TopBarWindow : Window
         _dock = dock;
         _monitor = monitor;
         InitializeComponent();
+        Height = BarHeight;
+        AddHoverMotion(IrisButton, IrisGlyph);
+        AddHoverMotion(WindowsButton, WindowsGlyph);
+        AddHoverMotion(SearchButton, SearchGlyph);
+        AddHoverMotion(NetworkButton, NetworkGlyph);
+        AddHoverMotion(VolumeButton, VolumeGlyph);
+        AddHoverMotion(ControlsButton, ControlsGlyph);
+        AddHoverMotion(ClockButton, ClockText, intensity: .45);
         _status.Tick += (_, _) => UpdateStatus();
         SizeChanged += (_, _) =>
         {
@@ -45,6 +56,7 @@ public partial class TopBarWindow : Window
     {
         var moved = _monitor.Bounds != monitor.Bounds || _monitor.Handle != monitor.Handle;
         _monitor = monitor;
+        SuppressedByFullScreen = fullScreen;
         ForegroundApp.Text = title;
         if (moved && _reservation is not null)
             RefreshReservation();
@@ -72,7 +84,37 @@ public partial class TopBarWindow : Window
         UpdateStatus();
         Show();
         PositionBar();
+        if (SystemParameters.ClientAreaAnimation)
+            BeginAnimation(OpacityProperty, new DoubleAnimation(.35, 1, TimeSpan.FromMilliseconds(130))
+            {
+                FillBehavior = FillBehavior.Stop,
+            });
         _status.Start();
+    }
+
+    private void AddHoverMotion(ButtonBase button, FrameworkElement glyph, double intensity = 1)
+    {
+        var scale = new ScaleTransform();
+        var lift = new TranslateTransform();
+        glyph.RenderTransformOrigin = new Point(.5, .5);
+        glyph.RenderTransform = new TransformGroup { Children = { scale, lift } };
+
+        button.MouseEnter += (_, _) => Animate(true);
+        button.MouseLeave += (_, _) => Animate(false);
+
+        void Animate(bool over)
+        {
+            var duration = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 140 : 0);
+            var growth = over && SystemParameters.ClientAreaAnimation
+                ? Math.Min(.26, _session.Preferences.Magnification / 250.0) * intensity : 0;
+            var animation = new DoubleAnimation(1 + growth, duration)
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+            lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-4 * growth, duration));
+        }
     }
 
     private bool ReserveTop()

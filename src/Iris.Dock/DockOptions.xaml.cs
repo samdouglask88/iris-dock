@@ -1,26 +1,41 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Iris.Dock;
 
+internal enum TopBarVisibility { Off, Visible, FullScreen, Waiting }
+
 public partial class DockOptions : Window
 {
     private readonly Action<DockPreferences> _apply;
-    private readonly List<(string Id, CheckBox Check)> _monitorChoices = [];
+    private readonly DockPreferences _original;
+    private readonly Func<DisplayMonitor, TopBarVisibility> _topBarState;
+    private readonly List<MonitorChoice> _monitorChoices = [];
     private string[] _disconnected = [];
+    private bool _followsPrimary;
+    private bool _loading = true;
+    private double? _previewLocation;
 
-    internal DockOptions(DockPreferences preferences, Action<DockPreferences> apply, IReadOnlyList<DisplayMonitor> monitors)
+    internal DockOptions(DockPreferences preferences, Action<DockPreferences> apply, IReadOnlyList<ImageSource> icons,
+        IReadOnlyList<DisplayMonitor> monitors, Func<DisplayMonitor, TopBarVisibility> topBarState)
     {
-        InitializeComponent();
+        _original = preferences with { DesignVersion = 1 };
         _apply = apply;
+        _topBarState = topBarState;
+        InitializeComponent();
         LoadMonitorChoices(monitors);
+        LoadPreviewIcons(icons);
         LoadFields(preferences);
+        if (icons.Count == 0)
+            Loaded += async (_, _) => await LoadFallbackIcons();
     }
 
     private void LoadFields(DockPreferences preferences)
     {
+        _loading = true;
         IconSize.Value = preferences.IconSize;
         Spacing.Value = preferences.Spacing;
         Magnification.Value = preferences.Magnification;
@@ -29,10 +44,38 @@ public partial class DockOptions : Window
         GlassCorners.Value = preferences.GlassCorners;
         AnimateWindows.IsChecked = preferences.AnimateWindows;
         ReplaceTaskbar.IsChecked = preferences.ReplaceTaskbar;
-        _disconnected = preferences.TopBarMonitors.Except(_monitorChoices.Select(choice => choice.Id),
+        _followsPrimary = preferences.TopBarMonitors is null;
+        _disconnected = (preferences.TopBarMonitors ?? []).Except(_monitorChoices.Select(choice => choice.Monitor.PreferenceId),
             StringComparer.OrdinalIgnoreCase).ToArray();
-        foreach (var (id, check) in _monitorChoices)
-            check.IsChecked = preferences.TopBarMonitors.Contains(id, StringComparer.OrdinalIgnoreCase);
+        foreach (var choice in _monitorChoices)
+            choice.Check.IsChecked = preferences.ShowsTopBarOn(choice.Monitor);
+        _loading = false;
+        UpdateDraft();
+    }
+
+    private DockPreferences Draft() => _original with
+    {
+        IconSize = (int)IconSize.Value,
+        Spacing = (int)Spacing.Value,
+        Magnification = (int)Magnification.Value,
+        GlassEnabled = GlassEnabled.IsChecked == true,
+        GlassOpacity = (int)GlassOpacity.Value,
+        GlassCorners = (int)GlassCorners.Value,
+        AnimateWindows = AnimateWindows.IsChecked == true,
+        ReplaceTaskbar = ReplaceTaskbar.IsChecked == true,
+        TopBarMonitors = TopBarSelection(),
+    };
+
+    private string[]? TopBarSelection()
+    {
+        if (_followsPrimary && _monitorChoices.All(choice => (choice.Check.IsChecked == true) == choice.Monitor.IsPrimary))
+            return null;
+
+        var ids = _monitorChoices.Where(choice => choice.Check.IsChecked == true)
+            .Select(choice => choice.Monitor.PreferenceId).Concat(_disconnected)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return _original.TopBarMonitors is { } original && ids.Length == original.Length &&
+            ids.All(id => original.Contains(id, StringComparer.OrdinalIgnoreCase)) ? original : ids;
     }
 
     private void LoadMonitorChoices(IReadOnlyList<DisplayMonitor> monitors)
@@ -46,36 +89,159 @@ public partial class DockOptions : Window
             content.Children.Add(new TextBlock { Text = monitor.Label, FontWeight = FontWeights.SemiBold });
             content.Children.Add(new TextBlock
             {
-                Text = description, Foreground = new SolidColorBrush(Color.FromRgb(176, 197, 210)), FontSize = 12, Margin = new Thickness(0, 3, 0, 0),
+                Text = description, Foreground = (Brush)FindResource("Muted"), FontSize = 12, Margin = new Thickness(0, 3, 0, 0),
             });
-            var check = new CheckBox { Content = content };
+            var status = new TextBlock
+            {
+                Foreground = (Brush)FindResource("Muted"), FontSize = 12, Margin = new Thickness(0, 4, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+            };
+            AutomationProperties.SetAutomationId(status, $"TopBarStatus.{monitor.Device}");
+            content.Children.Add(status);
+            var check = new CheckBox { Content = content, Style = (Style)FindResource("SettingSwitch"), Margin = new Thickness(0, 2, 0, 2) };
             AutomationProperties.SetName(check, $"Barra superior na {monitor.Label}");
             AutomationProperties.SetAutomationId(check, $"TopBar.{monitor.Device}");
-            _monitorChoices.Add((monitor.PreferenceId, check));
+            check.Checked += ToggleChanged;
+            check.Unchecked += ToggleChanged;
+            _monitorChoices.Add(new MonitorChoice(monitor, check, status));
             MonitorChoices.Children.Add(check);
         }
         if (_monitorChoices.Count == 0)
             MonitorChoices.Children.Add(new TextBlock { Text = "Nenhum monitor detectado." });
     }
 
+    private void SliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => UpdateDraft();
+
+    private void ToggleChanged(object sender, RoutedEventArgs e) => UpdateDraft();
+
+    private void UpdateDraft()
+    {
+        if (_loading)
+            return;
+
+        var draft = Draft();
+        DirtyState.Visibility = draft == _original ? Visibility.Collapsed : Visibility.Visible;
+        UpdateDockPreview(draft);
+        UpdatePanelPreview(draft);
+        UpdateMonitorHints();
+    }
+
+    internal void UpdateMonitorHints()
+    {
+        if (_loading)
+            return;
+
+        var visible = 0;
+        var fullScreen = false;
+        var pending = false;
+        foreach (var choice in _monitorChoices)
+        {
+            var current = _topBarState(choice.Monitor);
+            var requested = choice.Check.IsChecked == true;
+            var changed = requested != (current != TopBarVisibility.Off);
+            visible += current == TopBarVisibility.Visible ? 1 : 0;
+            fullScreen |= current == TopBarVisibility.FullScreen;
+            pending |= changed;
+            choice.Status.Text = changed ? (requested ? "Será ligada ao salvar" : "Será desligada ao salvar") : current switch
+            {
+                TopBarVisibility.Visible => "Visível agora",
+                TopBarVisibility.FullScreen => "Recolhida em tela cheia",
+                TopBarVisibility.Waiting => "Aguardando a área reservada pelo Windows",
+                _ => "Desligada",
+            };
+            AutomationProperties.SetHelpText(choice.Check, choice.Status.Text);
+        }
+
+        TopBarSummary.Text = pending ? "Salve para aplicar a escolha de telas." : visible switch
+        {
+            1 => "Visível em 1 tela",
+            > 1 => $"Visível em {visible} telas",
+            _ when fullScreen => "Recolhida em tela cheia",
+            _ => "Nenhuma barra visível",
+        };
+    }
+
+    private void OpenTopBarSettings(object sender, RoutedEventArgs e)
+    {
+        TopBarTab.IsSelected = true;
+        TopBarTab.Focus();
+    }
+
+    private void PreviewPointerMoved(object sender, MouseEventArgs e)
+    {
+        _previewLocation = e.GetPosition(DockPreviewSurface).X - DockPreviewSurface.ActualWidth / 2;
+        UpdateDockPreview(Draft());
+    }
+
+    private void PreviewPointerLeft(object sender, MouseEventArgs e)
+    {
+        _previewLocation = null;
+        UpdateDockPreview(Draft());
+    }
+
+    private void LoadPreviewIcons(IEnumerable<ImageSource> icons)
+    {
+        DockPreview.Children.Clear();
+        PanelPreviewIcons.Children.Clear();
+        foreach (var icon in icons.Take(5))
+        {
+            DockPreview.Children.Add(new Image { Source = icon, VerticalAlignment = VerticalAlignment.Bottom });
+            if (PanelPreviewIcons.Children.Count < 3)
+                PanelPreviewIcons.Children.Add(new Image { Source = icon, Width = 14, Height = 14, Margin = new Thickness(0, 0, 6, 0) });
+        }
+    }
+
+    private async Task LoadFallbackIcons()
+    {
+        try
+        {
+            var icons = await Task.WhenAll(PinnedApp.CreateDefaults().Select(app => ShellIcons.LoadAsync(app, null)));
+            if (IsLoaded)
+            {
+                LoadPreviewIcons(icons.OfType<ImageSource>());
+                UpdateDraft();
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or ArgumentException) { }
+    }
+
+    private void UpdateDockPreview(DockPreferences draft)
+    {
+        var count = DockPreview.Children.Count;
+        var slot = draft.IconSize + draft.Spacing + 10;
+        var center = _previewLocation is { } location
+            ? (count - 1) / 2.0 + location / slot : count / 2;
+        var peak = draft.Magnification / 100.0;
+        for (var index = 0; index < DockPreview.Children.Count; index++)
+        {
+            var icon = (Image)DockPreview.Children[index];
+            var distance = (index - center) / 1.05;
+            var growth = peak * Math.Exp(-distance * distance);
+            icon.Width = icon.Height = draft.IconSize * (1 + growth);
+            icon.Margin = new Thickness(5 + draft.Spacing / 2.0, 0, 5 + draft.Spacing / 2.0, 7 * growth);
+        }
+        AutomationProperties.SetHelpText(DockPreview, $"Ícones de {draft.IconSize} pixels, ampliação de {draft.Magnification}%.");
+    }
+
+    private void UpdatePanelPreview(DockPreferences draft)
+    {
+        var alpha = draft.GlassEnabled ? (byte)Math.Round(255 * draft.GlassOpacity / 100.0) : (byte)255;
+        PanelPreview.Background = new LinearGradientBrush(Color.FromArgb(alpha, 32, 59, 77),
+            Color.FromArgb(alpha, 16, 31, 50), 120);
+        PanelPreview.BorderBrush = new SolidColorBrush(draft.GlassEnabled
+            ? Color.FromRgb(151, 196, 216) : Color.FromRgb(71, 102, 120));
+        PanelPreview.CornerRadius = new CornerRadius(draft.GlassCorners * .72);
+    }
+
     private void RestoreDefaults(object sender, RoutedEventArgs e) => LoadFields(new DockPreferences());
+
+    private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
     private void Save(object sender, RoutedEventArgs e)
     {
-        _apply(new DockPreferences
-        {
-            IconSize = (int)IconSize.Value,
-            Spacing = (int)Spacing.Value,
-            Magnification = (int)Magnification.Value,
-            GlassEnabled = GlassEnabled.IsChecked == true,
-            GlassOpacity = (int)GlassOpacity.Value,
-            GlassCorners = (int)GlassCorners.Value,
-            DesignVersion = 1,
-            AnimateWindows = AnimateWindows.IsChecked == true,
-            ReplaceTaskbar = ReplaceTaskbar.IsChecked == true,
-            TopBarMonitors = _monitorChoices.Where(choice => choice.Check.IsChecked == true)
-                .Select(choice => choice.Id).Concat(_disconnected).ToArray(),
-        });
+        _apply(Draft());
         Close();
     }
+
+    private sealed record MonitorChoice(DisplayMonitor Monitor, CheckBox Check, TextBlock Status);
 }

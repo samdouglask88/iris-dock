@@ -107,6 +107,11 @@ public partial class DockWindow : Window
     internal ImageSource? LauncherIcon(string appId) =>
         (_buttons.FirstOrDefault(button => DockLayout.Keys.Equals(button.Id, appId))?.Icon.Child as Image)?.Source;
 
+    internal ImageSource[] PreviewIcons() => _buttons
+        .Where(button => button.Control == DockControl.App)
+        .Select(button => (button.Icon.Child as Image)?.Source)
+        .OfType<ImageSource>().Take(5).ToArray();
+
     internal IEnumerable<string> VisibleAppIds =>
         _buttons.Where(button => button.Control == DockControl.App).Select(button => button.Id);
 

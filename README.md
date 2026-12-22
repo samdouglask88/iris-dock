@@ -14,11 +14,11 @@ Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íri
 
 Clique com o botão direito em um app para **Fixar no dock** ou **Desafixar do dock**. Arraste os ícones para mudar de posição ou, com um ícone em foco, use **Ctrl + ←** ou **Ctrl + →**. A lista de apps fixados e a ordem são compartilhadas entre os monitores e salvas a cada mudança.
 
-O Íris começa a funcionar assim que abre e fica na área de notificação. Em **Opções do Íris → Design**, ajuste tamanho e espaçamento dos ícones, ampliação ao passar o mouse e o vidro do painel de aplicativos e controles. O vidro tem opções de intensidade da tinta e arredondamento. A aba **Comportamento** controla a ocultação das barras e as animações das janelas. O botão **Salvar** aplica e guarda a configuração.
+O Íris começa a funcionar assim que abre e fica na área de notificação. Nas configurações, **Dock** ajusta tamanho, espaçamento e ampliação dos ícones. **Painel** controla o vidro, a intensidade da tinta e o arredondamento. As duas seções mostram uma prévia conforme você ajusta os valores. **Comportamento** controla a ocultação das barras e as animações das janelas. O botão **Salvar** aplica e guarda a configuração.
 
 O Íris oculta as barras do Windows em todos os monitores enquanto a substituição está ativa. Clique no símbolo do Windows no dock ou pressione **Win** para abrir o painel. Os apps mais usados pelo Íris aparecem primeiro, com a frequência salva no computador. Clique em **Volume** para escolher uma saída de áudio conectada. O brilho é ajustado no monitor em que o painel foi aberto e depende do suporte do monitor ao controle pelo Windows. O Bluetooth só aparece se o Windows detectar um adaptador. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
 
-Em **Configurações → Barra superior**, escolha os monitores que terão a barra. Ela mostra a janela em uso, atalhos para busca e janelas, rede, volume, calendário e bateria quando disponível. A barra reserva uma faixa no topo e se recolhe automaticamente no monitor em que um app estiver em tela cheia.
+Por padrão, a barra superior aparece na tela principal. Em **Configurações → Barra superior**, escolha as telas e confira o estado da barra em cada uma. Ela mostra a janela em uso, atalhos para busca e janelas, rede, volume, calendário e bateria quando disponível. A barra reserva uma faixa no topo e se recolhe automaticamente no monitor em que um app estiver em tela cheia.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 
