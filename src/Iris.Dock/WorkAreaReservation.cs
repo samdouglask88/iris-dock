@@ -28,7 +28,8 @@ internal sealed class WorkAreaReservation : IDisposable
     }
 
     public Rect Bounds { get; private set; } = Rect.Empty;
-    public int HeightPixels { get; set; } = 80;
+    public Rect MonitorBounds { get; set; }
+    public int HeightPixels { get; set; }
     public event Action? Changed;
     public event Action<bool>? FullScreenChanged;
 
@@ -44,13 +45,16 @@ internal sealed class WorkAreaReservation : IDisposable
 
     public void Reposition()
     {
-        if (!_active)
+        if (!_active || MonitorBounds.IsEmpty)
             return;
 
         var data = NewData();
         data.Edge = BottomEdge;
-        data.Bounds.Right = GetSystemMetrics(0);
-        data.Bounds.Bottom = GetSystemMetrics(1);
+        data.Bounds = new DesktopWindows.NativeRect
+        {
+            Left = (int)MonitorBounds.Left, Top = (int)MonitorBounds.Top,
+            Right = (int)MonitorBounds.Right, Bottom = (int)MonitorBounds.Bottom,
+        };
         SHAppBarMessage(QueryPosition, ref data);
         data.Bounds.Top = data.Bounds.Bottom - HeightPixels;
         if (data.Bounds.ToRect() == Bounds)
@@ -128,9 +132,6 @@ internal sealed class WorkAreaReservation : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern uint RegisterWindowMessage(string message);
-
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);

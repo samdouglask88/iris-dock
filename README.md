@@ -10,7 +10,11 @@ Passe o mouse pelos ícones para ampliar o item em foco e deslocar os vizinhos. 
 
 Clique no ícone do app ativo para minimizar a janela. Clique de novo para restaurá-la. Quando o Windows disponibiliza a miniatura, o Íris anima a imagem da janela real entre o desktop e o ícone. O efeito também reage aos eventos de minimizar e restaurar do Windows e respeita a preferência de animações do sistema. Quando houver várias janelas do mesmo app, o dock oferece um menu para escolher qual trazer para frente.
 
-Um traço indica o app ativo, e os pontos indicam os outros apps abertos. No menu **Janelas**, use **Reservar espaço para o dock** para deixar uma faixa livre no monitor principal. A reserva vale durante a sessão e é liberada ao sair pelo mesmo menu. **Configurações da barra do Windows** abre a opção do sistema para ocultar automaticamente a barra original.
+Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íris abre um dock transparente e sem moldura em cada monitor, com os atalhos fixos e os apps com janelas naquela tela. Cada dock se ajusta à escala do monitor e reserva sua própria faixa para as janelas maximizadas quando a barra original está recolhida.
+
+O Íris começa a funcionar assim que abre e fica na área de notificação. Para ajustar tamanho, espaçamento, ampliação ou animações das janelas, abra **Opções do Íris** pela engrenagem do dock, pela área de notificação ou pelo menu **Janelas**. O botão **Salvar** aplica e guarda a configuração.
+
+O Íris usa a ocultação automática nativa para recolher as barras originais. A tecla Windows continua abrindo o Iniciar. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 

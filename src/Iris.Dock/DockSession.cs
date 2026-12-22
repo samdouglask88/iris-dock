@@ -1,0 +1,229 @@
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Iris.Dock;
+
+internal sealed class DockSession : IDisposable
+{
+    private readonly Dictionary<string, DockWindow> _docks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly DispatcherTimer _trayPosition = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly MinimizeEvents _windowEvents;
+    private readonly System.Windows.Forms.NotifyIcon _tray;
+    private DockOptions? _options;
+    private TaskbarReplacement? _replacement;
+    private bool _ownsTaskbars;
+    private bool _disposed;
+
+    public DockSession()
+    {
+        _windowEvents = new MinimizeEvents((handle, minimize) => Application.Current.Dispatcher.BeginInvoke(
+            DispatcherPriority.Input, () =>
+            {
+                if (!_disposed)
+                    ForWindow(handle)?.OnSystemTransition(handle, minimize);
+            }), handle =>
+            {
+                ActiveWindow = handle;
+                if (WindowsStart.IsSurface(handle))
+                    Application.Current.Dispatcher.BeginInvoke(() => ForWindow(handle)?.Present());
+            });
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Opções do Íris", null, (_, _) => ShowOptions());
+        menu.Items.Add("Fechar Íris Dock", null, (_, _) => Exit());
+        _tray = new System.Windows.Forms.NotifyIcon
+        {
+            Text = "Íris Dock",
+            Icon = System.Drawing.SystemIcons.Application,
+            ContextMenuStrip = menu,
+        };
+        _tray.DoubleClick += (_, _) => ShowOptions();
+        _refresh.Tick += (_, _) => Refresh();
+        _trayPosition.Tick += (_, _) => PositionAboveTray();
+    }
+
+    public nint ActiveWindow { get; private set; }
+    public bool IsReplacingTaskbar => _replacement is not null;
+    public DockPreferences Preferences { get; private set; } = DockPreferences.Load();
+
+    public void ShowOptions()
+    {
+        if (_options is not null)
+        {
+            _options.Activate();
+            return;
+        }
+
+        var options = new DockOptions(Preferences, ApplyPreferences);
+        _options = options;
+        options.Closed += (_, _) => _options = null;
+        options.ShowDialog();
+    }
+
+    private void ApplyPreferences(DockPreferences preferences)
+    {
+        Preferences = preferences;
+        foreach (var dock in _docks.Values)
+            dock.UpdateAppearance();
+        if (preferences.ReplaceTaskbar && _replacement is null)
+            _ = StartReplacement();
+        else if (!preferences.ReplaceTaskbar && _replacement is not null)
+            StopReplacement();
+
+        if (!preferences.Save())
+            foreach (var dock in _docks.Values)
+                dock.Notify("As opções foram aplicadas apenas nesta sessão.");
+    }
+
+    public void OpenStart(DockWindow dock)
+    {
+        dock.Present();
+        WindowsStart.Open();
+    }
+
+    public void Start()
+    {
+        Refresh();
+        _tray.Visible = true;
+        _refresh.Start();
+        _trayPosition.Start();
+        if (Preferences.ReplaceTaskbar)
+            _ = StartReplacement();
+    }
+
+    public DockWindow? ForWindow(nint window)
+    {
+        var monitor = DisplayMonitor.HandleForWindow(window);
+        return _docks.Values.FirstOrDefault(dock => dock.MonitorHandle == monitor);
+    }
+
+    private void PositionAboveTray()
+    {
+        var visible = TaskbarReplacement.VisibleTrayBounds();
+        foreach (var dock in _docks.Values)
+            dock.PositionAboveTray(visible);
+    }
+
+    public DesktopSnapshot Capture()
+    {
+        var snapshot = DesktopWindows.Capture();
+        if (snapshot.Windows.Any(window => window.Handle == snapshot.Foreground))
+            ActiveWindow = snapshot.Foreground;
+        else if (!snapshot.Windows.Any(window => window.Handle == ActiveWindow))
+            ActiveWindow = 0;
+        return snapshot;
+    }
+
+    private void Refresh()
+    {
+        if (_replacement is { IsRunning: false })
+            StopReplacement();
+
+        var monitors = DisplayMonitor.All();
+        if (monitors.Count == 0)
+            return;
+
+        foreach (var old in _docks.Keys.Except(monitors.Select(monitor => monitor.Device), StringComparer.OrdinalIgnoreCase).ToArray())
+        {
+            var dock = _docks[old];
+            _docks.Remove(old);
+            dock.CloseForSession();
+        }
+        foreach (var monitor in monitors)
+        {
+            if (_docks.TryGetValue(monitor.Device, out var dock))
+            {
+                dock.UpdateMonitor(monitor);
+                continue;
+            }
+
+            dock = new DockWindow(this, monitor);
+            _docks.Add(monitor.Device, dock);
+            dock.Show();
+            if (_ownsTaskbars)
+                dock.ReserveForReplacement();
+        }
+
+        var snapshot = Capture();
+        foreach (var dock in _docks.Values)
+            dock.RefreshIndicators(snapshot);
+    }
+
+    public async Task ToggleReplacement()
+    {
+        if (_replacement is null)
+            await StartReplacement();
+        else
+            StopReplacement();
+    }
+
+    private async Task StartReplacement()
+    {
+        if (_disposed || _replacement is not null)
+            return;
+
+        var replacement = TaskbarReplacement.Start();
+        if (replacement is null)
+        {
+            NotifyReplacementFailed();
+            return;
+        }
+
+        _replacement = replacement;
+        for (var attempt = 0; attempt < 40 && replacement.IsRunning && !replacement.IsReady; attempt++)
+            await Task.Delay(100);
+
+        if (_replacement != replacement)
+            return;
+        if (!replacement.IsReady)
+        {
+            StopReplacement();
+            NotifyReplacementFailed();
+            return;
+        }
+
+        _ownsTaskbars = true;
+        foreach (var dock in _docks.Values)
+            dock.ReserveForReplacement();
+    }
+
+    private void StopReplacement()
+    {
+        var replacement = _replacement;
+        _replacement = null;
+        _ownsTaskbars = false;
+        foreach (var dock in _docks.Values)
+            dock.ReleaseReplacementReservation();
+        replacement?.Dispose();
+    }
+
+    private void NotifyReplacementFailed()
+    {
+        foreach (var dock in _docks.Values)
+            dock.Notify("Não foi possível assumir as barras do Windows.");
+    }
+
+    public void Exit()
+    {
+        Dispose();
+        Application.Current.Shutdown();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _refresh.Stop();
+        _trayPosition.Stop();
+        _windowEvents.Dispose();
+        _options?.Close();
+        _tray.Visible = false;
+        _tray.ContextMenuStrip?.Dispose();
+        _tray.Dispose();
+        foreach (var dock in _docks.Values.ToArray())
+            dock.CloseForSession();
+        _docks.Clear();
+        StopReplacement();
+    }
+}

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -45,12 +46,13 @@ internal static class DesktopWindows
 
             try
             {
-                using var process = Process.GetProcessById((int)pid);
-                var name = process.ProcessName;
-                string? path = null;
-                try { path = process.MainModule?.FileName; }
-                catch (Exception e) when (e is Win32Exception or InvalidOperationException) { }
-                details = (name, path);
+                if (ExecutablePath(pid) is { } path)
+                    details = (Path.GetFileNameWithoutExtension(path), path);
+                else
+                {
+                    using var process = Process.GetProcessById((int)pid);
+                    details = (process.ProcessName, null);
+                }
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
@@ -107,6 +109,22 @@ internal static class DesktopWindows
         foreach (var handle in IdsByWindow.Keys.Where(handle => !handles.Contains(handle)).ToArray())
             IdsByWindow.Remove(handle);
         return new DesktopSnapshot(foreground, windows);
+    }
+
+    private static string? ExecutablePath(uint pid)
+    {
+        const uint QueryLimitedInformation = 0x1000;
+        var process = OpenProcess(QueryLimitedInformation, false, pid);
+        if (process == 0)
+            return null;
+
+        try
+        {
+            var path = new StringBuilder(1024);
+            var length = (uint)path.Capacity;
+            return QueryFullProcessImageName(process, 0, path, ref length) ? path.ToString() : null;
+        }
+        finally { CloseHandle(process); }
     }
 
     public static bool Exists(nint handle) => IsWindow(handle);
@@ -203,6 +221,15 @@ internal static class DesktopWindows
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint handle, int attribute, out int value, int size);
+
+    [DllImport("kernel32.dll")]
+    private static extern nint OpenProcess(uint access, bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(nint process, uint flags, StringBuilder name, ref uint length);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(nint handle);
 
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
     private static extern int DwmGetWindowRect(nint handle, int attribute, out NativeRect value, int size);

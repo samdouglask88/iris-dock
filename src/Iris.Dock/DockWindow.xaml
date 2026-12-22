@@ -1,7 +1,7 @@
 <Window x:Class="Iris.Dock.DockWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Íris Dock" Width="420" Height="148"
+        Title="Íris Dock" Width="312" Height="103"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
         Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -15,7 +15,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}"
-                    BorderBrush="Transparent" BorderThickness="2" CornerRadius="14">
+                    BorderBrush="Transparent" BorderThickness="2" CornerRadius="10">
               <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
             </Border>
             <ControlTemplate.Triggers>
@@ -32,28 +32,17 @@
     </Style>
     <Style TargetType="ToolTip">
       <Setter Property="Foreground" Value="#FFF1FAFF" />
-      <Setter Property="Background" Value="#F31A3554" />
-      <Setter Property="BorderBrush" Value="#B3BCE6FF" />
+      <Setter Property="Background" Value="#EB222E31" />
+      <Setter Property="BorderBrush" Value="#88DDECEA" />
       <Setter Property="Padding" Value="9,5" />
     </Style>
   </Window.Resources>
 
   <Canvas x:Name="Surface">
-    <Border x:Name="Plate" Canvas.Top="65" Height="70" CornerRadius="23"
-            BorderBrush="#A4D1EEFF" BorderThickness="1">
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-          <GradientStop Color="#E0456484" Offset="0" />
-          <GradientStop Color="#E6284668" Offset="0.48" />
-          <GradientStop Color="#F0172943" Offset="1" />
-        </LinearGradientBrush>
-      </Border.Background>
-      <Border.Effect>
-        <DropShadowEffect Color="#142C51" Opacity="0.55" BlurRadius="16" ShadowDepth="3" />
-      </Border.Effect>
-      <Border Margin="2" BorderBrush="#42F2FAFF" BorderThickness="1" CornerRadius="21"
-              IsHitTestVisible="False" />
-    </Border>
+    <Canvas.RenderTransform>
+      <TranslateTransform x:Name="PresentationOffset" />
+    </Canvas.RenderTransform>
+    <Border x:Name="HitArea" Canvas.Top="54" Background="#0C000000" />
 
     <Border x:Name="Feedback" Canvas.Top="4" Padding="12,7" CornerRadius="10"
             Background="#F31C3553" BorderBrush="#87C2E4FA" BorderThickness="1"
