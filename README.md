@@ -34,3 +34,7 @@ Abra [index.html](index.html) em um navegador. A demo funciona localmente com HT
 - Use as setas para navegar pelo dock quando um ícone estiver em foco. O painel de controles rápidos permite reduzir o movimento.
 
 Os apps e as janelas desta demo são simulados no navegador.
+
+## Licença
+
+O Íris Dock é distribuído sob a [licença MIT](LICENSE).
