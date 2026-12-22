@@ -69,7 +69,11 @@ public partial class DockWindow : Window
         UpdateAppearance();
         DrawFrame(1);
 
-        SourceInitialized += (_, _) => PositionDock();
+        SourceInitialized += (_, _) =>
+        {
+            DesktopWindows.MarkAsToolWindow(new WindowInteropHelper(this).Handle);
+            PositionDock();
+        };
         Loaded += (_, _) =>
         {
             PositionDock();

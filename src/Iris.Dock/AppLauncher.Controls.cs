@@ -28,6 +28,12 @@ public partial class AppLauncher
             new(BrightnessControl, BrightnessReading, () => DisplayBrightness.Read(monitor),
                 value => DisplayBrightness.Set(monitor, value), "Este monitor não oferece ajuste de brilho pelo Windows."),
         ];
+        _levels = Section switch
+        {
+            LauncherSection.Network => [],
+            LauncherSection.Audio => [_levels[0]],
+            _ => _levels,
+        };
 
         _controlsRefresh.Tick += (_, _) => RefreshSystemControls();
         _levelsDebounce.Tick += (_, _) =>
@@ -39,6 +45,8 @@ public partial class AppLauncher
         {
             RefreshSystemControls();
             _controlsRefresh.Start();
+            if (Section == LauncherSection.Audio)
+                SetOutputChoices(true);
         };
         Closed += (_, _) =>
         {
@@ -55,7 +63,8 @@ public partial class AppLauncher
             if ((!_switchingOutput || level.Slider != VolumeControl) && !level.Slider.IsMouseCaptureWithin && level.Pending is null)
                 _ = UpdateLevel(level);
         }
-        _ = RefreshRadios();
+        if (Section != LauncherSection.Audio)
+            _ = RefreshRadios();
     }
 
     private void OnLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -144,18 +153,20 @@ public partial class AppLauncher
 
     private void ShowRadios()
     {
-        BluetoothToggle.Visibility = _radios.Any(radio => radio.Kind == RadioKind.Bluetooth)
+        BluetoothToggle.Visibility = Section != LauncherSection.Network && _radios.Any(radio => radio.Kind == RadioKind.Bluetooth)
             ? Visibility.Visible : Visibility.Collapsed;
         ShowRadio(WifiToggle, WifiReading, RadioKind.WiFi);
         ShowRadio(BluetoothToggle, BluetoothReading, RadioKind.Bluetooth);
     }
 
-    private async void OnOutputToggle(object sender, RoutedEventArgs e)
+    private void OnOutputToggle(object sender, RoutedEventArgs e) => SetOutputChoices(OutputToggle.IsChecked == true);
+
+    private void SetOutputChoices(bool expanded)
     {
-        var expanded = OutputToggle.IsChecked == true;
+        OutputToggle.IsChecked = expanded;
         OutputChoices.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         if (expanded)
-            await RefreshAudioOutputs();
+            _ = RefreshAudioOutputs();
     }
 
     private async Task RefreshAudioOutputs(string? feedback = null)

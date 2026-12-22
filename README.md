@@ -4,6 +4,8 @@
 
 Dock flutuante e barra superior opcional para Windows, feitos em C# e WPF.
 
+[Baixar Íris Dock para Windows x64](https://github.com/samdouglask88/iris-dock/releases/latest/download/IrisDock.exe)
+
 ![Comparação do painel nativo aberto sobre fundos vermelho e azul](docs/media/vidro-adaptavel.gif)
 
 ## Painel e vidro adaptável
@@ -26,6 +28,10 @@ Clique com o botão direito em um app para **Fixar no dock** ou **Desafixar do d
 
 Por padrão, a barra fina e transparente aparece na tela principal. Em **Configurações → Barra superior**, escolha as telas e confira o estado da barra em cada uma. Ela mostra a janela em uso e reúne atalhos de busca, janelas, rede, volume, calendário e bateria quando disponível. Os ícones crescem ao passar o mouse. A barra reserva uma faixa no topo e se recolhe quando um app entra em tela cheia naquele monitor.
 
+- **Rede** mostra o estado da conexão e oferece o controle do Wi-Fi quando disponível.
+- **Volume** abre o ajuste de volume com a lista de saídas de áudio.
+- **Controles** abre os ajustes rápidos de rede, áudio, brilho e Bluetooth, conforme o hardware.
+
 ## Configurações
 
 A engrenagem do dock abre os ajustes de tamanho, espaçamento e ampliação dos ícones. A aba **Painel** permite ligar o vidro e ajustar a intensidade da tinta e o arredondamento com prévia. Em **Comportamento**, você controla a substituição da barra do Windows e as animações de janelas.
@@ -35,6 +41,8 @@ A engrenagem do dock abre os ajustes de tamanho, espaçamento e ampliação dos 
 Enquanto a substituição está ativa, o Íris oculta as barras do Windows em todos os monitores. Use **Janelas → Restaurar as barras do Windows** para trazê-las de volta durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
 
 ## Executar
+
+Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 

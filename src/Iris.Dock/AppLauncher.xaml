@@ -183,11 +183,11 @@
       </Border>
     <Grid Margin="16">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="1.55*" />
-        <ColumnDefinition Width="14" />
+        <ColumnDefinition x:Name="AppsWidth" Width="1.55*" />
+        <ColumnDefinition x:Name="SeparatorWidth" Width="14" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <Grid>
+      <Grid x:Name="AppsColumn">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
@@ -267,12 +267,15 @@
       <TextBlock Grid.Row="3" x:Name="Empty" Text="Nenhum aplicativo encontrado" Visibility="Collapsed"
                  Foreground="#FFABBDC5" Margin="3,12,0,0" />
       </Grid>
-      <Border Grid.Column="2" VerticalAlignment="Top" Background="#45161E28" BorderBrush="#467E91A3" BorderThickness="1"
+      <Border x:Name="ControlCard" Grid.Column="2" VerticalAlignment="Top" Background="#45161E28" BorderBrush="#467E91A3" BorderThickness="1"
               CornerRadius="14" Padding="9">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="ControlScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="Controles do sistema" Foreground="#FFF0FAFD" FontSize="14" FontWeight="SemiBold"
+            <TextBlock x:Name="ControlsHeading" Text="Controles do sistema" Foreground="#FFF0FAFD" FontSize="14" FontWeight="SemiBold"
                        Margin="4,2,4,8" TextWrapping="Wrap" />
+            <TextBlock x:Name="NetworkStatus" Style="{StaticResource Reading}" FontSize="13" TextWrapping="Wrap"
+                       Margin="4,0,4,6" Visibility="Collapsed" />
+            <StackPanel x:Name="RadioSettings">
             <UniformGrid Rows="1">
               <ToggleButton x:Name="WifiToggle" Style="{StaticResource QuickSetting}" IsEnabled="False"
                             Click="OnRadioClick" AutomationProperties.Name="Wi-Fi">
@@ -293,7 +296,8 @@
             </UniformGrid>
             <TextBlock x:Name="RadioFeedback" Style="{StaticResource Reading}" TextWrapping="Wrap"
                        Margin="4,3,4,4" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-            <Border Style="{StaticResource LevelCard}">
+            </StackPanel>
+            <Border x:Name="VolumeCard" Style="{StaticResource LevelCard}">
               <StackPanel>
                 <DockPanel LastChildFill="True">
                   <TextBlock DockPanel.Dock="Right" x:Name="VolumeReading" Style="{StaticResource Reading}" Text="Verificando…" />
@@ -347,7 +351,7 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-            <Border Style="{StaticResource LevelCard}">
+            <Border x:Name="BrightnessCard" Style="{StaticResource LevelCard}">
               <StackPanel>
                 <DockPanel LastChildFill="True">
                   <TextBlock DockPanel.Dock="Right" x:Name="BrightnessReading" Style="{StaticResource Reading}" Text="Verificando…" />
@@ -357,7 +361,7 @@
                         AutomationProperties.Name="Brilho deste monitor" />
               </StackPanel>
             </Border>
-            <Button Style="{StaticResource QuickSetting}" Click="OnIrisOptions" Content="Opções do Íris" />
+            <Button x:Name="IrisOptions" Style="{StaticResource QuickSetting}" Click="OnIrisOptions" Content="Opções do Íris" />
           </StackPanel>
         </ScrollViewer>
       </Border>

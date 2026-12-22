@@ -14,7 +14,9 @@ internal sealed record LauncherEntry(string Id, string Name, string Section, Fun
     ImageSource? Icon = null, Lazy<Task<ImageSource?>>? ShellIcon = null,
     string? RegisteredId = null, string? Executable = null);
 
-internal sealed record TopBarAnchor(TopBarWindow Bar, FrameworkElement Button, bool PreferControls);
+internal enum LauncherSection { Apps, Network, Audio, Controls }
+
+internal sealed record TopBarAnchor(TopBarWindow Bar, FrameworkElement Button, LauncherSection Section);
 
 public partial class AppLauncher : Window
 {
@@ -23,6 +25,7 @@ public partial class AppLauncher : Window
     private readonly AppUsage _usage;
     private readonly DockPreferences _design;
     private readonly TopBarAnchor? _topAnchor;
+    private LauncherSection Section => _topAnchor?.Section ?? LauncherSection.Apps;
     private Rect _panelBounds = Rect.Empty;
     private LauncherEntry[] _installed = [];
     private LauncherEntry[] _entries;
@@ -32,8 +35,9 @@ public partial class AppLauncher : Window
 
     internal DockWindow Dock => _dock;
     internal TopBarWindow? TopBar => _topAnchor?.Bar;
+    internal bool OpenedFrom(DockWindow dock, TopBarAnchor? anchor) => _dock == dock && _topAnchor == anchor;
 
-    internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>> installed, AppUsage usage,
+    internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>>? installed, AppUsage usage,
         DockPreferences design, TopBarAnchor? topAnchor = null)
     {
         _dock = dock;
@@ -43,22 +47,29 @@ public partial class AppLauncher : Window
         _design = design;
         _topAnchor = topAnchor;
         InitializeComponent();
+        ConfigureSection();
         InitializeGlass();
         InitializeSystemControls();
-        Results.ItemsSource = _results;
-        UpdateResults();
-        SourceInitialized += (_, _) => PositionNearDock();
+        if (Section == LauncherSection.Apps)
+        {
+            Results.ItemsSource = _results;
+            UpdateResults();
+        }
+        SourceInitialized += (_, _) =>
+        {
+            DesktopWindows.MarkAsToolWindow(new WindowInteropHelper(this).Handle);
+            PositionNearDock();
+        };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, PositionNearDock);
         Loaded += async (_, _) =>
         {
             PositionNearDock();
-            if (_topAnchor?.PreferControls == true)
-            {
-                OutputToggle.BringIntoView();
+            if (Section == LauncherSection.Audio)
                 OutputToggle.Focus();
-            }
-            else
+            else if (Section == LauncherSection.Apps)
                 Query.Focus();
+            else
+                ControlScroll.Focus();
             if (SystemParameters.ClientAreaAnimation)
             {
                 var duration = TimeSpan.FromMilliseconds(165);
@@ -68,6 +79,8 @@ public partial class AppLauncher : Window
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 });
             }
+            if (installed is null)
+                return;
             var apps = await installed;
             if (_closed)
                 return;
@@ -87,6 +100,37 @@ public partial class AppLauncher : Window
         PreviewKeyDown += OnLauncherKey;
     }
 
+    private void ConfigureSection()
+    {
+        if (Section == LauncherSection.Apps)
+            return;
+        AppsColumn.Visibility = Visibility.Collapsed;
+        AppsWidth.Width = SeparatorWidth.Width = new GridLength(0);
+        MinWidth = 240;
+        MinHeight = 125;
+        ControlCard.BorderThickness = new Thickness(0);
+        ControlCard.Background = Brushes.Transparent;
+        ControlCard.Padding = new Thickness(0);
+        var network = Section == LauncherSection.Network;
+        var audio = Section == LauncherSection.Audio;
+        Title = ControlsHeading.Text = Section switch
+        {
+            LauncherSection.Network => "Rede",
+            LauncherSection.Audio => "Áudio",
+            _ => "Controles do sistema",
+        };
+        NetworkStatus.Visibility = network ? Visibility.Visible : Visibility.Collapsed;
+        if (network)
+            NetworkStatus.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(FrameworkElement.ToolTip))
+            {
+                Source = _topAnchor!.Button,
+            });
+        RadioSettings.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
+        VolumeCard.Visibility = network ? Visibility.Collapsed : Visibility.Visible;
+        BrightnessCard.Visibility = IrisOptions.Visibility = Section == LauncherSection.Controls
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void PositionNearDock()
     {
         var h = new WindowInteropHelper(this).Handle;
@@ -94,9 +138,16 @@ public partial class AppLauncher : Window
             return;
         var (anchor, work) = _topAnchor is { } topBar ? topBar.Bar.PopupPlacement(topBar.Button) : _dock.LauncherPlacement();
         var dpi = VisualTreeHelper.GetDpi(this);
-        Width = Math.Clamp((work.Width - 20) / dpi.DpiScaleX, MinWidth, 624);
+        Width = Math.Clamp((work.Width - 20) / dpi.DpiScaleX, MinWidth, Section == LauncherSection.Apps ? 624 : 304);
         var room = _topAnchor is null ? anchor.Y - work.Top : work.Bottom - anchor.Y;
-        Height = Math.Clamp((room - 24) / dpi.DpiScaleY, MinHeight, 400);
+        var maxHeight = Section switch
+        {
+            LauncherSection.Network => 190,
+            LauncherSection.Audio => 292,
+            LauncherSection.Controls => 346,
+            _ => 400,
+        };
+        Height = Math.Clamp((room - 24) / dpi.DpiScaleY, MinHeight, maxHeight);
         var left = Math.Clamp(anchor.X - Width * dpi.DpiScaleX / 2, work.Left,
             Math.Max(work.Left, work.Right - Width * dpi.DpiScaleX));
         var top = _topAnchor is null ? Math.Max(work.Top, anchor.Y - Height * dpi.DpiScaleY - 9)

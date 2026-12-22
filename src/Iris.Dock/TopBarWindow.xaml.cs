@@ -18,7 +18,6 @@ public partial class TopBarWindow : Window
     private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR");
     private readonly DockSession _session;
     private readonly DockWindow _dock;
-    private readonly DispatcherTimer _status = new() { Interval = TimeSpan.FromSeconds(2) };
     private DisplayMonitor _monitor;
     private WorkAreaReservation? _reservation;
     private DateTime _month;
@@ -40,7 +39,6 @@ public partial class TopBarWindow : Window
         AddHoverMotion(VolumeButton, VolumeGlyph);
         AddHoverMotion(ControlsButton, ControlsGlyph);
         AddHoverMotion(ClockButton, ClockText, intensity: .45);
-        _status.Tick += (_, _) => UpdateStatus();
         SizeChanged += (_, _) =>
         {
             var compact = ActualWidth < 850;
@@ -67,7 +65,6 @@ public partial class TopBarWindow : Window
             {
                 ClosePopups();
                 Hide();
-                _status.Stop();
             }
             return;
         }
@@ -81,7 +78,6 @@ public partial class TopBarWindow : Window
         if (_reservation is null && !ReserveTop())
             return;
 
-        UpdateStatus();
         Show();
         PositionBar();
         if (SystemParameters.ClientAreaAnimation)
@@ -89,7 +85,6 @@ public partial class TopBarWindow : Window
             {
                 FillBehavior = FillBehavior.Stop,
             });
-        _status.Start();
     }
 
     private void AddHoverMotion(ButtonBase button, FrameworkElement glyph, double intensity = 1)
@@ -123,6 +118,7 @@ public partial class TopBarWindow : Window
             return false;
 
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        DesktopWindows.MarkAsToolWindow(hwnd);
         DisplayMonitor.MoveWindow(hwnd, (int)_monitor.Bounds.Left, (int)_monitor.Bounds.Top);
         if (HwndSource.FromHwnd(hwnd) is not { } source)
             return false;
@@ -177,27 +173,34 @@ public partial class TopBarWindow : Window
         (button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight)), _monitor.WorkArea);
 
     private void OnApps(object sender, RoutedEventArgs e) =>
-        _session.ToggleLauncher(_dock, new TopBarAnchor(this, (FrameworkElement)sender, PreferControls: false));
+        _session.ToggleLauncher(_dock, new TopBarAnchor(this, (FrameworkElement)sender, LauncherSection.Apps));
 
     private void OnControls(object sender, RoutedEventArgs e) =>
-        _session.ToggleLauncher(_dock, new TopBarAnchor(this, (FrameworkElement)sender, PreferControls: true));
+        _session.ToggleLauncher(_dock, new TopBarAnchor(this, (FrameworkElement)sender,
+            sender == NetworkButton ? LauncherSection.Network :
+            sender == VolumeButton ? LauncherSection.Audio : LauncherSection.Controls));
 
     private void OnWindows(object sender, RoutedEventArgs e) => _dock.ShowWindowsAt(WindowsButton);
 
-    private void UpdateStatus()
+    internal void UpdateStatus(string networkLabel, string networkGlyph, string networkStatus,
+        bool hasBattery, float batteryPercent)
     {
         UpdateClock();
-        var power = System.Windows.Forms.SystemInformation.PowerStatus;
-        var charge = power.BatteryChargeStatus;
-        var hasBattery = charge != System.Windows.Forms.BatteryChargeStatus.Unknown &&
-            (charge & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0 && power.BatteryLifePercent >= 0;
         Battery.Visibility = hasBattery ? Visibility.Visible : Visibility.Collapsed;
         if (hasBattery)
         {
-            BatteryLevel.Text = $"{Math.Round(power.BatteryLifePercent * 100):0}%";
+            BatteryLevel.Text = $"{Math.Round(batteryPercent * 100):0}%";
             Battery.ToolTip = $"Bateria · {BatteryLevel.Text}";
         }
 
+        NetworkLabel.Text = networkLabel;
+        NetworkGlyph.Text = networkGlyph;
+        NetworkButton.ToolTip = networkStatus;
+        AutomationProperties.SetHelpText(NetworkButton, networkStatus);
+    }
+
+    internal static (string Label, string Glyph, string Status) ReadNetworkStatus()
+    {
         NetworkInterfaceType? network = null;
         try
         {
@@ -210,10 +213,9 @@ public partial class TopBarWindow : Window
         }
         catch (NetworkInformationException) { }
         var label = network is null ? "Rede" : network == NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : "Ethernet";
-        NetworkLabel.Text = label;
-        NetworkGlyph.Text = network is null ? "\uE894" : network == NetworkInterfaceType.Wireless80211 ? "\uE701" : "\uE839";
-        NetworkButton.ToolTip = network is null ? "Sem conexão detectada" : label + " conectada";
-        AutomationProperties.SetHelpText(NetworkButton, (string)NetworkButton.ToolTip);
+        var glyph = network is null ? "\uE894" : network == NetworkInterfaceType.Wireless80211 ? "\uE701" : "\uE839";
+        var status = network is null ? "Sem conexão detectada" : label + " conectada";
+        return (label, glyph, status);
     }
 
     private void UpdateClock()
@@ -273,7 +275,6 @@ public partial class TopBarWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         _closed = true;
-        _status.Stop();
         ClosePopups();
         _reservation?.Dispose();
         base.OnClosing(e);

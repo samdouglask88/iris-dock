@@ -22,6 +22,12 @@ internal static class DesktopWindows
     private const int ExtendedStyle = -20;
     private const int ToolWindow = 0x80;
     private const int AppWindow = 0x40000;
+
+    internal static void MarkAsToolWindow(nint handle)
+    {
+        var style = GetWindowLong(handle, ExtendedStyle);
+        SetWindowLong(handle, ExtendedStyle, (style & ~AppWindow) | ToolWindow);
+    }
     private const uint WindowOwner = 4;
     private const int Cloaked = 14;
     private const int ExtendedFrameBounds = 9;
@@ -234,6 +240,9 @@ internal static class DesktopWindows
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true)]
     private static extern int GetWindowLong(nint handle, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", ExactSpelling = true)]
+    private static extern int SetWindowLong(nint handle, int index, int value);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(nint handle, StringBuilder text, int maxCount);

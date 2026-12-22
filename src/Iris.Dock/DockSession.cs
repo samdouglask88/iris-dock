@@ -9,6 +9,7 @@ internal sealed class DockSession : IDisposable
     private readonly Dictionary<string, TopBarWindow> _topBars = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly DispatcherTimer _trayPosition = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _topBarStatus = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly MinimizeEvents _windowEvents;
     private readonly WindowsKeyTap _windowsKey;
     private readonly System.Windows.Forms.NotifyIcon _tray;
@@ -19,6 +20,7 @@ internal sealed class DockSession : IDisposable
     private bool _layoutNeedsSave;
     private DockOptions? _options;
     private AppLauncher? _launcher;
+    private TopBarAnchor? _closedLauncherAnchor;
     private long _launcherClosedAt;
     private TaskbarReplacement? _replacement;
     private bool _ownsTaskbars;
@@ -51,6 +53,7 @@ internal sealed class DockSession : IDisposable
         _tray.DoubleClick += (_, _) => ShowOptions();
         _refresh.Tick += (_, _) => Refresh();
         _trayPosition.Tick += (_, _) => PositionAboveTray();
+        _topBarStatus.Tick += (_, _) => RefreshTopBarStatus();
     }
 
     public nint ActiveWindow { get; private set; }
@@ -142,15 +145,36 @@ internal sealed class DockSession : IDisposable
 
     public void ToggleLauncher(DockWindow dock, TopBarAnchor? topAnchor = null)
     {
+        if (_disposed)
+            return;
         if (_launcher is { } previous)
         {
+            var sameButton = previous.OpenedFrom(dock, topAnchor);
             previous.Close();
-            return;
+            if (sameButton)
+                return;
         }
         // A click on the dock can deactivate the panel before its click handler runs.
-        if (_disposed || Environment.TickCount64 - _launcherClosedAt < 220)
+        else if (_closedLauncherAnchor == topAnchor && Environment.TickCount64 - _launcherClosedAt < 220)
             return;
 
+        var showApps = topAnchor is null or { Section: LauncherSection.Apps };
+        var launcher = new AppLauncher(dock, showApps ? LauncherEntries(dock) : [],
+            showApps ? InstalledApps.ReadAsync() : null, _usage, Preferences, topAnchor);
+        _launcher = launcher;
+        launcher.Closed += (_, _) =>
+        {
+            _launcher = null;
+            _closedLauncherAnchor = topAnchor;
+            _launcherClosedAt = Environment.TickCount64;
+        };
+        launcher.PrepareGlass();
+        launcher.Show();
+        launcher.Activate();
+    }
+
+    private LauncherEntry[] LauncherEntries(DockWindow dock)
+    {
         var snapshot = Capture();
         System.Windows.Media.ImageSource? FindIcon(string id) => dock.LauncherIcon(id) ??
             _docks.Values.Select(other => other.LauncherIcon(id)).OfType<System.Windows.Media.ImageSource>().FirstOrDefault();
@@ -165,17 +189,7 @@ internal sealed class DockSession : IDisposable
             .Select(app => new LauncherEntry(app.Id, app.Name, "", () => dock.OpenLauncherPin(app),
                 ShellIcon: new Lazy<Task<System.Windows.Media.ImageSource?>>(() => ShellIcons.LoadAsync(app, null)),
                 RegisteredId: app.ShellAppId, Executable: app.LaunchTarget));
-        var entries = pins.Concat(running).Concat(used).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
-        var launcher = new AppLauncher(dock, entries, InstalledApps.ReadAsync(), _usage, Preferences, topAnchor);
-        _launcher = launcher;
-        launcher.Closed += (_, _) =>
-        {
-            _launcher = null;
-            _launcherClosedAt = Environment.TickCount64;
-        };
-        launcher.PrepareGlass();
-        launcher.Show();
-        launcher.Activate();
+        return pins.Concat(running).Concat(used).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
     }
 
     public void Start()
@@ -199,6 +213,25 @@ internal sealed class DockSession : IDisposable
         var visible = TaskbarReplacement.VisibleTrayBounds();
         foreach (var dock in _docks.Values)
             dock.PositionAboveTray(visible);
+    }
+
+    private void RefreshTopBarStatus()
+    {
+        var bars = _topBars.Values.Where(bar => bar.IsVisible).ToArray();
+        if (bars.Length == 0)
+        {
+            _topBarStatus.Stop();
+            return;
+        }
+        var (label, glyph, status) = TopBarWindow.ReadNetworkStatus();
+        var power = System.Windows.Forms.SystemInformation.PowerStatus;
+        var charge = power.BatteryChargeStatus;
+        var batteryPercent = power.BatteryLifePercent;
+        var hasBattery = charge != System.Windows.Forms.BatteryChargeStatus.Unknown &&
+            (charge & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0 && batteryPercent >= 0;
+        foreach (var bar in bars)
+            bar.UpdateStatus(label, glyph, status, hasBattery, batteryPercent);
+        _topBarStatus.Start();
     }
 
     public DesktopSnapshot Capture()
@@ -270,15 +303,18 @@ internal sealed class DockSession : IDisposable
 
     private void SyncTopBars(IReadOnlyList<DisplayMonitor> monitors, DesktopSnapshot snapshot)
     {
+        var visibilityChanged = false;
         var enabled = monitors.Where(monitor => Preferences.ShowsTopBarOn(monitor) && _docks.ContainsKey(monitor.Device)).ToArray();
         foreach (var removed in _topBars.Keys.Except(enabled.Select(monitor => monitor.Device), StringComparer.OrdinalIgnoreCase).ToArray())
         {
             var bar = _topBars[removed];
             _topBars.Remove(removed);
             bar.Close();
+            visibilityChanged = true;
         }
         if (enabled.Length == 0)
         {
+            _topBarStatus.Stop();
             _options?.UpdateMonitorHints();
             return;
         }
@@ -298,8 +334,12 @@ internal sealed class DockSession : IDisposable
                 (app is not null && DesktopWindows.IsFullScreen(app.Handle, monitor.Bounds));
             var title = app is null ? "Área de trabalho" :
                 _defaults.FirstOrDefault(pin => pin.Matches(app))?.Name ?? app.Title;
+            var wasVisible = bar.IsVisible;
             bar.UpdateMonitor(monitor, title, fullScreen);
+            visibilityChanged |= wasVisible != bar.IsVisible;
         }
+        if (visibilityChanged)
+            RefreshTopBarStatus();
         _options?.UpdateMonitorHints();
     }
 
@@ -383,6 +423,7 @@ internal sealed class DockSession : IDisposable
             _layout.Save();
         _refresh.Stop();
         _trayPosition.Stop();
+        _topBarStatus.Stop();
         _windowEvents.Dispose();
         _windowsKey.Dispose();
         _launcher?.Close();
