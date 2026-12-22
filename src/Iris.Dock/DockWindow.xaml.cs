@@ -533,19 +533,32 @@ public partial class DockWindow : Window
         if (_menu is not null)
             _menu.IsOpen = false;
 
+        var styledSwitcher = visual.IsSwitcher && !SystemParameters.HighContrast;
         var menu = new ContextMenu
         {
             PlacementTarget = anchor ?? visual.Button,
             Placement = anchor is null ? PlacementMode.Top : PlacementMode.Bottom,
             VerticalOffset = anchor is null ? -6 : 6,
-            MaxHeight = Math.Max(100, SystemParameters.WorkArea.Height - Height),
-            MaxWidth = 430,
+            MaxHeight = Math.Max(100, _monitor.WorkArea.Height / VisualTreeHelper.GetDpi(this).DpiScaleY - Height),
+            MaxWidth = styledSwitcher ? 392 : 430,
         };
+        if (styledSwitcher)
+            menu.Style = (Style)FindResource("WindowSwitcherMenu");
         _menu = menu;
         foreach (var window in windows)
         {
-            var label = window.Title.Length > 84 ? window.Title[..81] + "…" : window.Title;
+            var label = !styledSwitcher && window.Title.Length > 84 ? window.Title[..81] + "…" : window.Title;
             var item = new MenuItem { Header = label, ToolTip = window.Title };
+            if (styledSwitcher)
+            {
+                var icon = (_session.ForWindow(window.Handle) ?? this).LauncherIcon(_session.IdForWindow(window));
+                item.Icon = icon is null ? MenuGlyph("\uE7C4") : new Image { Source = icon, Width = 16, Height = 16 };
+                if (window.Handle == _session.ActiveWindow)
+                {
+                    item.FontWeight = FontWeights.SemiBold;
+                    item.Foreground = Brush("#FFD0F2FF");
+                }
+            }
             AutomationProperties.SetAutomationId(item, $"Window.{window.Handle.ToInt64():X}");
             item.Click += async (_, _) => await SelectWindow(window);
             menu.Items.Add(item);
@@ -592,7 +605,7 @@ public partial class DockWindow : Window
             var overflow = _session.PinnedApps.Where(app => !shown.Contains(app.Id)).ToArray();
             if (overflow.Length > 0)
             {
-                var extra = new MenuItem { Header = "Outros apps fixados" };
+                var extra = new MenuItem { Header = "Outros apps fixados", Icon = styledSwitcher ? MenuGlyph("\uE840") : null };
                 foreach (var pinnedApp in overflow)
                 {
                     var appItem = new MenuItem { Header = pinnedApp.Name };
@@ -619,24 +632,32 @@ public partial class DockWindow : Window
 
         if (includeCommands || visual.IsSwitcher)
         {
-            menu.Items.Add(new Separator());
-            var options = new MenuItem { Header = "Opções do Íris" };
+            var separator = new Separator();
+            if (styledSwitcher)
+                separator.Style = (Style)FindResource("WindowMenuSeparator");
+            menu.Items.Add(separator);
+            var options = new MenuItem { Header = "Opções do Íris", Icon = styledSwitcher ? MenuGlyph("\uE713") : null };
             options.Click += (_, _) => _session.ShowOptions();
             menu.Items.Add(options);
             var reserve = new MenuItem
             {
                 Header = "Reservar espaço para o dock",
                 IsCheckable = true, IsChecked = _reservation is not null,
+                Icon = styledSwitcher ? MenuGlyph("\uE73B") : null,
             };
             reserve.Click += (_, _) => ToggleReservation();
             menu.Items.Add(reserve);
             var replace = new MenuItem
             {
                 Header = _session.IsReplacingTaskbar ? "Restaurar as barras do Windows" : "Assumir as barras do Windows",
+                Icon = styledSwitcher ? MenuGlyph("\uE770") : null,
             };
             replace.Click += async (_, _) => await _session.ToggleReplacement();
             menu.Items.Add(replace);
-            var taskbar = new MenuItem { Header = "Configurações da barra do Windows" };
+            var taskbar = new MenuItem
+            {
+                Header = "Configurações da barra do Windows", Icon = styledSwitcher ? MenuGlyph("\uE7F4") : null,
+            };
             taskbar.Click += (_, _) =>
             {
                 try
@@ -646,7 +667,7 @@ public partial class DockWindow : Window
                 catch (Win32Exception) { Notify("Não foi possível abrir as configurações."); }
             };
             menu.Items.Add(taskbar);
-            var exit = new MenuItem { Header = "Fechar Íris Dock" };
+            var exit = new MenuItem { Header = "Fechar Íris Dock", Icon = styledSwitcher ? MenuGlyph("\uE8BB") : null };
             exit.Click += (_, _) => _session.Exit();
             menu.Items.Add(exit);
         }
@@ -665,6 +686,12 @@ public partial class DockWindow : Window
         };
         menu.IsOpen = true;
     }
+
+    private static TextBlock MenuGlyph(string glyph) => new()
+    {
+        Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14,
+        Foreground = Brush("#FFAAC8D9"),
+    };
 
     internal void RefreshIndicators(DesktopSnapshot snapshot)
     {

@@ -7,6 +7,10 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Window.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="WindowMenu.xaml" />
+    </ResourceDictionary.MergedDictionaries>
     <ControlTemplate x:Key="WindowsStartMark" TargetType="ContentControl">
       <Viewbox Margin="3">
         <Border Width="32" Height="32" CornerRadius="9" Background="#EB163041">
@@ -51,6 +55,7 @@
       <Setter Property="BorderBrush" Value="#88DDECEA" />
       <Setter Property="Padding" Value="9,5" />
     </Style>
+    </ResourceDictionary>
   </Window.Resources>
 
   <Canvas x:Name="Surface">
