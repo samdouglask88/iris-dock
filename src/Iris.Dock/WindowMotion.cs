@@ -1,23 +1,23 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace Iris.Dock;
 
 internal sealed class WindowMotion : IDisposable
 {
-    private const int OverlayStyle = unchecked((int)0x80000000);
-    private const int OverlayExStyle = 0x08000000 | 0x80 | 0x20;
+    private const int OverlayStyle = unchecked((int)0x80000004); // WS_POPUP | SS_BLACKRECT
+    private const int OverlayExStyle = 0x08000000 | 0x80 | 0x20 | 0x08;
     private const int ShowWithoutActivation = 4;
-    private const uint NoActivate = 0x10;
+    private const uint PreserveZOrderWithoutActivation = 0x0014;
     private const uint DestinationRectangle = 0x01;
     private const uint Visible = 0x08;
     private Preview? _preview;
 
-    public Task<bool>? TryPlay(nint window, Rect windowBounds, Rect iconBounds, bool minimize)
+    internal bool IsRestoring(nint window) => _preview is { Handoff: not null } preview && preview.Window == window;
+
+    public Task<bool>? TryPlay(nint window, Rect windowBounds, Rect iconBounds, bool minimize, Action? handoff = null)
     {
         Cancel();
         if (windowBounds.IsEmpty || iconBounds.IsEmpty ||
@@ -31,51 +31,49 @@ internal sealed class WindowMotion : IDisposable
             iconBounds.Y + (iconBounds.Height - height) / 2, width, height);
         var from = minimize ? windowBounds : compact;
         var to = minimize ? compact : windowBounds;
-        var host = new HwndSource(new HwndSourceParameters("Íris · transição")
-        {
-            WindowStyle = OverlayStyle,
-            ExtendedWindowStyle = OverlayExStyle,
-            PositionX = (int)from.X,
-            PositionY = (int)from.Y,
-            Width = Math.Max((int)from.Width, 1),
-            Height = Math.Max((int)from.Height, 1),
-        });
-        host.RootVisual = new Border { Background = Brushes.Black };
+        // DWM draws directly into this window. Resizing it avoids a WPF layout
+        // and render-target resize during every frame of the transition.
+        var host = CreateWindowEx(OverlayExStyle, "Static", "Íris · transição", OverlayStyle,
+            (int)from.X, (int)from.Y, Math.Max((int)from.Width, 1), Math.Max((int)from.Height, 1),
+            0, 0, 0, 0);
+        if (host == 0)
+            return null;
 
-        if (DwmRegisterThumbnail(host.Handle, window, out var thumbnail) != 0)
+        if (DwmRegisterThumbnail(host, window, out var thumbnail) != 0)
         {
-            host.Dispose();
+            DestroyWindow(host);
             return null;
         }
         if (DwmQueryThumbnailSourceSize(thumbnail, out var size) != 0 || size.Width < 1 || size.Height < 1)
         {
             DwmUnregisterThumbnail(thumbnail);
-            host.Dispose();
+            DestroyWindow(host);
             return null;
         }
 
-        var preview = new Preview(host, thumbnail, from, to, minimize ? .24 : .29);
+        var preview = new Preview(host, window, thumbnail, from, to, minimize ? .22 : .25, handoff);
         if (!Draw(preview, from))
         {
             DwmUnregisterThumbnail(thumbnail);
-            host.Dispose();
+            DestroyWindow(host);
             return null;
         }
 
         _preview = preview;
-        ShowWindow(host.Handle, ShowWithoutActivation);
+        ShowWindow(host, ShowWithoutActivation);
         CompositionTarget.Rendering += OnRendering;
         return preview.Completion.Task;
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        if (_preview is not { } preview)
+        if (_preview is not { } preview || e is not RenderingEventArgs frameTime || preview.LastFrame == frameTime.RenderingTime)
             return;
 
+        preview.LastFrame = frameTime.RenderingTime;
         var elapsed = Stopwatch.GetElapsedTime(preview.Started).TotalSeconds;
         var progress = Math.Min(1, elapsed / preview.Duration);
-        var eased = 1 - Math.Pow(1 - progress, 3);
+        var eased = progress * progress * (3 - 2 * progress);
         var from = preview.From;
         var to = preview.To;
         var frame = new Rect(from.X + (to.X - from.X) * eased, from.Y + (to.Y - from.Y) * eased,
@@ -90,8 +88,9 @@ internal sealed class WindowMotion : IDisposable
     {
         var width = Math.Max(1, (int)Math.Round(rect.Width));
         var height = Math.Max(1, (int)Math.Round(rect.Height));
-        SetWindowPos(preview.Host.Handle, (nint)(-1), (int)Math.Round(rect.X), (int)Math.Round(rect.Y),
-            width, height, NoActivate);
+        if (!SetWindowPos(preview.Host, 0, (int)Math.Round(rect.X), (int)Math.Round(rect.Y),
+                width, height, PreserveZOrderWithoutActivation))
+            return false;
 
         var properties = new ThumbnailProperties
         {
@@ -113,16 +112,25 @@ internal sealed class WindowMotion : IDisposable
             return;
         _preview = null;
         CompositionTarget.Rendering -= OnRendering;
-        DwmUnregisterThumbnail(preview.Thumbnail);
-        preview.Host.Dispose();
-        preview.Completion.SetResult(completed);
+        try
+        {
+            if (completed)
+                preview.Handoff?.Invoke();
+        }
+        finally
+        {
+            DwmUnregisterThumbnail(preview.Thumbnail);
+            DestroyWindow(preview.Host);
+            preview.Completion.SetResult(completed);
+        }
     }
 
     public void Dispose() => Cancel();
 
-    private sealed record Preview(HwndSource Host, nint Thumbnail, Rect From, Rect To, double Duration)
+    private sealed record Preview(nint Host, nint Window, nint Thumbnail, Rect From, Rect To, double Duration, Action? Handoff)
     {
         public long Started { get; } = Stopwatch.GetTimestamp();
+        public TimeSpan? LastFrame { get; set; }
         public TaskCompletionSource<bool> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -161,4 +169,11 @@ internal sealed class WindowMotion : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(nint window, int command);
+
+    [DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode)]
+    private static extern nint CreateWindowEx(int extendedStyle, string className, string title, int style,
+        int x, int y, int width, int height, nint parent, nint menu, nint instance, nint parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyWindow(nint window);
 }

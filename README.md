@@ -24,6 +24,8 @@ Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íri
 
 Clique com o botão direito em um app para **Fixar no dock** ou **Desafixar do dock**. Arraste os ícones para mudar de posição ou, com um ícone em foco, use **Ctrl + ←** ou **Ctrl + →**. A lista de apps fixados e a ordem são compartilhadas entre os monitores e salvas a cada mudança.
 
+Para adicionar um app, arraste um resultado da busca do Íris para o dock. Você também pode arrastar um executável `.exe` ou um atalho `.lnk` do Explorador. Solte o item na posição indicada pela marca entre os ícones.
+
 ## Barra superior
 
 Por padrão, a barra fina e transparente aparece na tela principal. Em **Configurações → Barra superior**, escolha as telas e confira o estado da barra em cada uma. Ela mostra a janela em uso e reúne atalhos de busca, janelas, rede, volume, calendário e bateria quando disponível. Os ícones crescem ao passar o mouse. A barra reserva uma faixa no topo e se recolhe quando um app entra em tela cheia naquele monitor.

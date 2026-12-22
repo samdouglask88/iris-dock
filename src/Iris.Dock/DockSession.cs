@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -61,11 +62,56 @@ internal sealed class DockSession : IDisposable
     public DockPreferences Preferences { get; private set; } = DockPreferences.Load();
     public IReadOnlyList<PinnedApp> PinnedApps { get; private set; }
     public IReadOnlyList<string> AppOrder => _layout.Order;
+    internal DockPin? DraggedApp { get; private set; }
 
     public string IdForWindow(DesktopWindow window) =>
         _defaults.FirstOrDefault(app => app.Matches(window))?.Id ?? DockPin.IdFor(window.AppKey);
 
     public DockPin? PinForWindow(DesktopWindow window) => DockPin.FromWindow(window, _defaults);
+
+    internal DockPin PinForInstalled(InstalledApp installed)
+    {
+        var executable = DockPin.IsExecutable(installed.Executable) ? installed.Executable : null;
+        if (DefaultPin(executable, installed.Id) is { } standard)
+            return standard;
+        if (installed.Id.Contains('!'))
+            return new DockPin(DockPin.IdFor(installed.Id), installed.Name, PackageId: installed.Id);
+        return new DockPin(DockPin.IdFor(executable ?? "shell:" + installed.Id), installed.Name,
+            executable, RegisteredId: installed.Id);
+    }
+
+    internal DockPin? PinForPath(string path)
+    {
+        if (!DockPin.IsDroppable(path) || !File.Exists(path))
+            return null;
+        path = Path.GetFullPath(path);
+        if (DockLayout.Keys.Equals(path, Environment.ProcessPath))
+            return null;
+        var shortcut = DockPin.IsShortcut(path);
+        var executable = shortcut ? DockShortcut.ReadExecutable(path) : path;
+        if (executable is not null && DockLayout.Keys.Equals(executable, Environment.ProcessPath))
+            return null;
+        var name = Path.GetFileNameWithoutExtension(path);
+        return DefaultPin(executable) is { } standard
+            ? standard
+            : new DockPin(DockPin.IdFor(executable ?? path), name, executable, Shortcut: shortcut ? path : null);
+    }
+
+    private DockPin? DefaultPin(string? executable, string? registeredId = null) =>
+        _defaults.FirstOrDefault(app => (executable is not null && DockLayout.Keys.Equals(app.LaunchTarget, executable)) ||
+            (registeredId is not null && DockLayout.Keys.Equals(app.ShellAppId, registeredId))) is { } app
+            ? new DockPin(app.Id) : null;
+
+    internal bool DragApp(UIElement source, DockPin pin)
+    {
+        DraggedApp = pin;
+        try
+        {
+            var data = new DataObject("IrisDock.App", "");
+            return DragDrop.DoDragDrop(source, data, DragDropEffects.Link) == DragDropEffects.Link;
+        }
+        finally { DraggedApp = null; }
+    }
 
     public void RecordUse(PinnedApp app) =>
         _usage.Record(app.Id, _layout.Pins.FirstOrDefault(pin => DockLayout.Keys.Equals(pin.Id, app.Id)) ??
@@ -80,6 +126,21 @@ internal sealed class DockSession : IDisposable
 
     public void MoveApp(string source, string anchor, bool after, IEnumerable<string> visible) =>
         SetLayout(_layout.Move(source, anchor, after, visible.Concat(VisibleAppIds())));
+
+    internal void PinApps(IEnumerable<DockPin> pins, string? anchor, bool after)
+    {
+        var layout = _layout;
+        var visible = VisibleAppIds().ToArray();
+        foreach (var pin in pins.DistinctBy(pin => pin.Id, DockLayout.Keys))
+        {
+            layout = layout.Pin(pin, visible);
+            if (anchor is not null)
+                layout = layout.Move(pin.Id, anchor, after, visible);
+            anchor = pin.Id;
+            after = true;
+        }
+        SetLayout(layout);
+    }
 
     private IEnumerable<string> VisibleAppIds() => _docks.Values.SelectMany(dock => dock.VisibleAppIds);
 
@@ -179,16 +240,22 @@ internal sealed class DockSession : IDisposable
         System.Windows.Media.ImageSource? FindIcon(string id) => dock.LauncherIcon(id) ??
             _docks.Values.Select(other => other.LauncherIcon(id)).OfType<System.Windows.Media.ImageSource>().FirstOrDefault();
         var pins = PinnedApps.Select(app => new LauncherEntry(app.Id, app.Name, "Fixado",
-            () => dock.OpenLauncherPin(app), FindIcon(app.Id), RegisteredId: app.ShellAppId, Executable: app.LaunchTarget));
+            () => dock.OpenLauncherPin(app), FindIcon(app.Id), RegisteredId: app.ShellAppId, Executable: app.LaunchTarget,
+            Pin: _layout.Pins.First(pin => DockLayout.Keys.Equals(pin.Id, app.Id))));
         var running = snapshot.Windows.Where(window => !PinnedApps.Any(app => app.Matches(window)))
             .DistinctBy(IdForWindow, DockLayout.Keys)
             .Select(window => new LauncherEntry(IdForWindow(window), window.MainProcess, "Aberto",
                 () => dock.OpenLauncherWindow(window), FindIcon(IdForWindow(window)),
-                RegisteredId: window.PackageAppId ?? window.AppId, Executable: window.Executable));
-        var used = _usage.Links.Select(pin => pin.Resolve(_defaults)).OfType<PinnedApp>()
-            .Select(app => new LauncherEntry(app.Id, app.Name, "", () => dock.OpenLauncherPin(app),
-                ShellIcon: new Lazy<Task<System.Windows.Media.ImageSource?>>(() => ShellIcons.LoadAsync(app, null)),
-                RegisteredId: app.ShellAppId, Executable: app.LaunchTarget));
+                RegisteredId: window.PackageAppId ?? window.AppId, Executable: window.Executable, Pin: PinForWindow(window)));
+        var used = _usage.Links.Select(pin => (Pin: pin, App: pin.Resolve(_defaults)))
+            .Where(entry => entry.App is not null)
+            .Select(entry =>
+            {
+                var app = entry.App!;
+                return new LauncherEntry(app.Id, app.Name, "", () => dock.OpenLauncherPin(app),
+                    ShellIcon: new Lazy<Task<System.Windows.Media.ImageSource?>>(() => ShellIcons.LoadAsync(app, null)),
+                    RegisteredId: app.ShellAppId, Executable: app.LaunchTarget, Pin: entry.Pin);
+            });
         return pins.Concat(running).Concat(used).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
     }
 

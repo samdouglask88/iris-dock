@@ -58,7 +58,9 @@
     </ResourceDictionary>
   </Window.Resources>
 
-  <Canvas x:Name="Surface">
+  <Canvas x:Name="Surface" AllowDrop="True"
+          DragEnter="OnExternalDragOver" DragOver="OnExternalDragOver"
+          DragLeave="OnExternalDragLeave" Drop="OnExternalDrop">
     <Canvas.RenderTransform>
       <TranslateTransform x:Name="PresentationOffset" />
     </Canvas.RenderTransform>

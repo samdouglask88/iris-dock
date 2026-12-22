@@ -7,10 +7,15 @@ namespace Iris.Dock;
 
 internal sealed record PinnedApp(
     string Id, string Name, string LaunchTarget, Func<DesktopWindow, bool> Matches,
-    string? ShellAppId = null, string? PackageAppId = null)
+    string? ShellAppId = null, string? PackageAppId = null, string? RegisteredId = null)
 {
     public void Launch()
     {
+        if (RegisteredId is { } registered)
+        {
+            InstalledApps.Open(new InstalledApp(Name, registered));
+            return;
+        }
         if (PackageAppId is { } package)
         {
             var type = Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), throwOnError: true)!;

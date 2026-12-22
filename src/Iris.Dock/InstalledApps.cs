@@ -9,10 +9,18 @@ internal static class InstalledApps
 {
     private const string AppsFolder = "shell:AppsFolder";
 
-    public static Task<IReadOnlyList<InstalledApp>> ReadAsync()
+    public static Task<IReadOnlyList<InstalledApp>> ReadAsync() => RunInStaAsync(Read);
+
+    internal static Task RunInStaAsync(Action action) => RunInStaAsync(() => { action(); return true; });
+
+    private static Task<T> RunInStaAsync<T>(Func<T> action)
     {
-        var result = new TaskCompletionSource<IReadOnlyList<InstalledApp>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var worker = new Thread(() => result.SetResult(Read())) { IsBackground = true };
+        var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var worker = new Thread(() =>
+        {
+            try { result.SetResult(action()); }
+            catch (Exception exception) { result.SetException(exception); }
+        }) { IsBackground = true };
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
         return result.Task;

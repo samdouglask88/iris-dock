@@ -45,6 +45,7 @@ public partial class DockWindow : Window
     private DockButton? _dragSource;
     private Point _dragOrigin;
     private bool _dragging;
+    private bool _externalDragOver;
     private bool _positionPending;
 
     internal DockWindow(DockSession session, DisplayMonitor monitor)
@@ -82,7 +83,7 @@ public partial class DockWindow : Window
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshGeometry);
         MouseMove += (_, e) =>
         {
-            if (!_dragging && SystemParameters.ClientAreaAnimation)
+            if (!_dragging && !_externalDragOver && SystemParameters.ClientAreaAnimation)
                 SetPointer(e.GetPosition(Surface).X);
         };
         MouseLeave += (_, _) => SetPointer(double.NaN);
@@ -382,7 +383,7 @@ public partial class DockWindow : Window
         }
 
         if (visual.App is { } app)
-            Launch(app);
+            await LaunchAsync(app);
     }
 
     private IReadOnlyList<DesktopWindow> MatchingWindows(DockButton visual, DesktopSnapshot snapshot) =>
@@ -390,20 +391,32 @@ public partial class DockWindow : Window
             .OrderByDescending(window => DisplayMonitor.HandleForWindow(window.Handle) == _monitor.Handle)
             .ToArray();
 
-    private void Launch(PinnedApp app, bool launchAnother = false)
+    private async Task LaunchAsync(PinnedApp app, bool launchAnother = false)
     {
         if (!launchAnother && _launching.TryGetValue(app.Id, out var until) && Stopwatch.GetTimestamp() < until)
             return;
 
+        _launching[app.Id] = long.MaxValue;
+        if (SystemParameters.ClientAreaAnimation && _buttons.FirstOrDefault(button => button.App == app) is { } target)
+            target.Icon.BeginAnimation(OpacityProperty, new DoubleAnimation(.8, 1, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop,
+            });
         try
         {
-            app.Launch();
+            await InstalledApps.RunInStaAsync(app.Launch);
+            if (_sessionClosing)
+                return;
             _session.RecordUse(app);
             _launching[app.Id] = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 2;
         }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or
+            System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
-            Notify($"Não foi possível abrir {app.Name}.");
+            _launching.Remove(app.Id);
+            if (!_sessionClosing)
+                Notify($"Não foi possível abrir {app.Name}.");
         }
     }
 
@@ -414,28 +427,30 @@ public partial class DockWindow : Window
     }
 
     internal Task OpenLauncherWindow(DesktopWindow window) => SelectWindow(window);
+    internal DockPin PinForInstalled(InstalledApp app) => _session.PinForInstalled(app);
+    internal bool DragLauncherApp(UIElement source, DockPin pin) => _session.DragApp(source, pin);
 
     internal Task OpenLauncherPin(PinnedApp app)
     {
         if (_session.Capture().Windows.FirstOrDefault(app.Matches) is { } window)
             return SelectWindow(window);
-        Launch(app);
-        return Task.CompletedTask;
+        return LaunchAsync(app);
     }
 
-    internal Task OpenInstalledApp(InstalledApp app)
+    internal async Task OpenInstalledApp(InstalledApp app)
     {
         try
         {
-            InstalledApps.Open(app);
-            _session.RecordUse(app);
+            await InstalledApps.RunInStaAsync(() => InstalledApps.Open(app));
+            if (!_sessionClosing)
+                _session.RecordUse(app);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or
             System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
-            Notify($"Não foi possível abrir {app.Name}.");
+            if (!_sessionClosing)
+                Notify($"Não foi possível abrir {app.Name}.");
         }
-        return Task.CompletedTask;
     }
 
     private async Task ActivateWindow(DesktopWindow window, DockButton target, bool toggle)
@@ -448,6 +463,8 @@ public partial class DockWindow : Window
             return;
         }
 
+        if (_windowMotion.IsRestoring(window.Handle))
+            return;
         _windowMotion.Cancel();
         if (toggle && _session.ActiveWindow == window.Handle && !DesktopWindows.IsMinimized(window.Handle))
         {
@@ -455,14 +472,22 @@ public partial class DockWindow : Window
             return;
         }
 
-        if (_session.Preferences.AnimateWindows && DesktopWindows.IsMinimized(window.Handle) &&
-            _windowMotion.TryPlay(window.Handle, BoundsFor(window.Handle), IconBounds(target), minimize: false) is { } animation &&
-            !await animation)
-            return;
+        void ActivateTarget()
+        {
+            if (DesktopWindows.IsMinimized(window.Handle))
+                MarkOwnTransition(window.Handle, minimize: false);
+            DesktopWindows.Activate(window.Handle);
+        }
 
-        if (DesktopWindows.IsMinimized(window.Handle))
-            MarkOwnTransition(window.Handle, minimize: false);
-        DesktopWindows.Activate(window.Handle);
+        if (_session.Preferences.AnimateWindows && DesktopWindows.IsMinimized(window.Handle) &&
+            _windowMotion.TryPlay(window.Handle, BoundsFor(window.Handle), IconBounds(target), minimize: false,
+                handoff: ActivateTarget) is { } animation)
+        {
+            if (!await animation)
+                return;
+        }
+        else
+            ActivateTarget();
         await Task.Delay(140);
         if (DesktopWindows.IsForeground(window.Handle))
         {
@@ -581,7 +606,7 @@ public partial class DockWindow : Window
             if (windows.Count > 0)
                 menu.Items.Add(new Separator());
             var open = new MenuItem { Header = $"Abrir {app.Name}" };
-            open.Click += (_, _) => Launch(app, launchAnother: true);
+            open.Click += async (_, _) => await LaunchAsync(app, launchAnother: true);
             menu.Items.Add(open);
         }
 
@@ -615,7 +640,7 @@ public partial class DockWindow : Window
                         if (_session.Capture().Windows.FirstOrDefault(pinnedApp.Matches) is { } window)
                             await SelectWindow(window);
                         else
-                            Launch(pinnedApp);
+                            await LaunchAsync(pinnedApp);
                     };
                     var unpin = new MenuItem { Header = "Desafixar do dock" };
                     unpin.Click += (_, _) => _session.TogglePin(new DockPin(pinnedApp.Id), VisibleAppIds);
@@ -710,7 +735,7 @@ public partial class DockWindow : Window
                 _lastBounds[window.Handle] = bounds;
         }
 
-        if (_menu is not { IsOpen: true } && !_dragging)
+        if (_menu is not { IsOpen: true } && !_dragging && !_externalDragOver)
             SyncApps(snapshot);
         foreach (var button in _buttons)
         {
@@ -847,14 +872,7 @@ public partial class DockWindow : Window
             StopRendering();
         }
 
-        if (DropTarget(point, source) is { } target)
-        {
-            var index = _buttons.IndexOf(target.Button);
-            Canvas.SetLeft(_dropMarker, BaseLeft(index) + (target.After ? ButtonWidth + 1 : -3));
-            _dropMarker.Visibility = Visibility.Visible;
-        }
-        else
-            _dropMarker.Visibility = Visibility.Collapsed;
+        ShowDropMarker(DropTarget(point, source));
         e.Handled = true;
     }
 
@@ -877,7 +895,7 @@ public partial class DockWindow : Window
             await OnButtonClick(source);
     }
 
-    private (DockButton Button, bool After)? DropTarget(Point point, DockButton source)
+    private (DockButton Button, bool After)? DropTarget(Point point, DockButton? source = null)
     {
         if (point.Y < 35 || point.Y > Height || point.X < 0 || point.X > Width)
             return null;
@@ -893,6 +911,68 @@ public partial class DockWindow : Window
         }
         return last is null ? null : (last, true);
     }
+
+    private void ShowDropMarker((DockButton Button, bool After)? target)
+    {
+        if (target is { } slot)
+        {
+            var index = _buttons.IndexOf(slot.Button);
+            Canvas.SetLeft(_dropMarker, BaseLeft(index) + (slot.After ? ButtonWidth + 1 : -3));
+            _dropMarker.Visibility = Visibility.Visible;
+        }
+        else
+            _dropMarker.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnExternalDragOver(object sender, DragEventArgs e)
+    {
+        if (_session.DraggedApp is null && !DraggedFiles(e.Data).Any(DockPin.IsDroppable))
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+        if (!_externalDragOver)
+        {
+            _externalDragOver = true;
+            _pointerX = double.NaN;
+            DrawFrame(1);
+            StopRendering();
+        }
+        ShowDropMarker(DropTarget(e.GetPosition(Surface)) ?? (_buttons[0], true));
+        e.Effects = PinDropEffect(e.AllowedEffects);
+        e.Handled = true;
+    }
+
+    private void OnExternalDragLeave(object sender, DragEventArgs e)
+    {
+        _externalDragOver = false;
+        ShowDropMarker(null);
+    }
+
+    private void OnExternalDrop(object sender, DragEventArgs e)
+    {
+        var target = DropTarget(e.GetPosition(Surface));
+        OnExternalDragLeave(sender, e);
+        e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        var effect = PinDropEffect(e.AllowedEffects);
+        if (effect == DragDropEffects.None)
+            return;
+        DockPin[] pins = _session.DraggedApp is { } pin
+            ? [pin] : DraggedFiles(e.Data).Select(_session.PinForPath).OfType<DockPin>().ToArray();
+        if (pins.Length == 0)
+            return;
+        _session.PinApps(pins, target?.Button.Id, target?.After ?? true);
+        e.Effects = effect;
+    }
+
+    private static IEnumerable<string> DraggedFiles(IDataObject data) =>
+        data.GetDataPresent(DataFormats.FileDrop, autoConvert: false) &&
+        data.GetData(DataFormats.FileDrop, autoConvert: false) is string[] files ? files : [];
+
+    private static DragDropEffects PinDropEffect(DragDropEffects allowed) =>
+        (allowed & DragDropEffects.Link) != 0 ? DragDropEffects.Link : allowed & DragDropEffects.Copy;
 
     private void EndDrag()
     {

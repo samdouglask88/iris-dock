@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace Iris.Dock;
 
-internal sealed record DockPin(string Id, string? Name = null, string? Executable = null, string? PackageId = null)
+internal sealed record DockPin(string Id, string? Name = null, string? Executable = null, string? PackageId = null,
+    string? Shortcut = null, string? RegisteredId = null)
 {
     public static string IdFor(string appKey) => "app:" + appKey;
 
@@ -25,19 +26,28 @@ internal sealed record DockPin(string Id, string? Name = null, string? Executabl
         if (defaults.FirstOrDefault(app => DockLayout.Keys.Equals(app.Id, Id)) is { } app)
             return app;
         if (!Id.StartsWith("app:", StringComparison.Ordinal) || Id.Length <= 4 || string.IsNullOrWhiteSpace(Name) ||
-            (string.IsNullOrWhiteSpace(PackageId) && !IsExecutable(Executable)))
+            (string.IsNullOrWhiteSpace(PackageId) && string.IsNullOrWhiteSpace(RegisteredId) &&
+                !IsExecutable(Executable) && !IsShortcut(Shortcut)))
             return null;
 
         var key = Id[4..];
-        return new PinnedApp(Id, Name, Executable ?? "",
+        return new PinnedApp(Id, Name, Shortcut ?? Executable ?? "",
             window => DockLayout.Keys.Equals(window.AppKey, key) ||
-                (PackageId is not null && DockLayout.Keys.Equals(window.PackageAppId, PackageId)),
-            ShellAppId: PackageId, PackageAppId: PackageId);
+                (PackageId is not null && DockLayout.Keys.Equals(window.PackageAppId, PackageId)) ||
+                (RegisteredId is not null && DockLayout.Keys.Equals(window.AppId, RegisteredId)) ||
+                (Executable is not null && (Shortcut is not null || RegisteredId is not null || DockLayout.Keys.Equals(key, Executable))
+                    && DockLayout.Keys.Equals(window.Executable, Executable)),
+            ShellAppId: PackageId ?? RegisteredId, PackageAppId: PackageId, RegisteredId: RegisteredId);
     }
 
-    private static bool IsExecutable(string? path) =>
+    internal static bool IsDroppable(string path) => IsExecutable(path) || IsShortcut(path);
+
+    internal static bool IsExecutable(string? path) => HasExtension(path, ".exe");
+    internal static bool IsShortcut(string? path) => HasExtension(path, ".lnk");
+
+    private static bool HasExtension(string? path, string extension) =>
         path is not null && Path.IsPathFullyQualified(path) &&
-        Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+        Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase);
 }
 
 internal sealed record DockLayout(DockPin[] Pins, string[] Order)
@@ -69,6 +79,9 @@ internal sealed record DockLayout(DockPin[] Pins, string[] Order)
             : [.. Pins, pin];
         return new DockLayout(pins, ExtendOrder(visible.Append(pin.Id)).ToArray());
     }
+
+    public DockLayout Pin(DockPin pin, IEnumerable<string> visible) => Pins.Any(item => Keys.Equals(item.Id, pin.Id))
+        ? this : new DockLayout([.. Pins, pin], ExtendOrder(visible.Append(pin.Id)).ToArray());
 
     public DockLayout Move(string source, string anchor, bool after, IEnumerable<string> visible)
     {

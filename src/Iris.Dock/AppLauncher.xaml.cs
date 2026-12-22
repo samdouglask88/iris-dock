@@ -12,7 +12,7 @@ namespace Iris.Dock;
 
 internal sealed record LauncherEntry(string Id, string Name, string Section, Func<Task> Open,
     ImageSource? Icon = null, Lazy<Task<ImageSource?>>? ShellIcon = null,
-    string? RegisteredId = null, string? Executable = null);
+    string? RegisteredId = null, string? Executable = null, DockPin? Pin = null);
 
 internal enum LauncherSection { Apps, Network, Audio, Controls }
 
@@ -32,6 +32,9 @@ public partial class AppLauncher : Window
     private readonly ObservableCollection<LauncherEntry> _results = [];
     private bool _closed;
     private bool _opening;
+    private LauncherEntry? _pressedResult;
+    private Point _pressPosition;
+    private bool _draggingResult;
 
     internal DockWindow Dock => _dock;
     internal TopBarWindow? TopBar => _topAnchor?.Bar;
@@ -87,13 +90,13 @@ public partial class AppLauncher : Window
             _installed = apps.Select(app => new LauncherEntry("shell:" + app.Id, app.Name, "",
                 () => _dock.OpenInstalledApp(app),
                 ShellIcon: new Lazy<Task<ImageSource?>>(() => ShellIcons.LoadAsync(null, null, app)),
-                RegisteredId: app.Id, Executable: app.Executable)).ToArray();
+                RegisteredId: app.Id, Executable: app.Executable, Pin: _dock.PinForInstalled(app))).ToArray();
             _entries = MergeRegisteredApps();
             UpdateResults();
         };
         Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            if (!_closed && !IsActive && !_changingRadio)
+            if (!_closed && !IsActive && !_changingRadio && !_draggingResult)
                 Close();
         });
         Closed += (_, _) => _closed = true;
@@ -208,6 +211,7 @@ public partial class AppLauncher : Window
                     RegisteredId = match.RegisteredId,
                     Name = app.Section == "Fixado" ? app.Name : match.Name,
                     ShellIcon = app.Icon is null ? match.ShellIcon : null,
+                    Pin = app.Pin ?? match.Pin,
                 });
         }
         merged.AddRange(_installed.Where(app => !used.Contains(app.Id))
@@ -245,10 +249,45 @@ public partial class AppLauncher : Window
         }
     }
 
+    private ListBoxItem? ResultAt(object origin) => origin is DependencyObject element
+        ? ItemsControl.ContainerFromElement(Results, element) as ListBoxItem : null;
+
+    private void OnResultPress(object sender, MouseButtonEventArgs e)
+    {
+        _pressedResult = ResultAt(e.OriginalSource)?.Content as LauncherEntry;
+        _pressPosition = e.GetPosition(Results);
+    }
+
+    private void OnResultDrag(object sender, MouseEventArgs e)
+    {
+        if (_pressedResult?.Pin is not { } pin || e.LeftButton != MouseButtonState.Pressed)
+            return;
+        var delta = e.GetPosition(Results) - _pressPosition;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        _pressedResult = null;
+        _draggingResult = true;
+        try
+        {
+            if (_dock.DragLauncherApp(Results, pin) && !_closed)
+                Close();
+        }
+        finally
+        {
+            _draggingResult = false;
+            if (!_closed && !IsActive)
+                Close();
+        }
+        e.Handled = true;
+    }
+
     private async void OnResultClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject origin &&
-            ItemsControl.ContainerFromElement(Results, origin) is ListBoxItem item)
+        var pressed = _pressedResult;
+        _pressedResult = null;
+        if (pressed is not null && ResultAt(e.OriginalSource) is { } item && ReferenceEquals(item.Content, pressed))
         {
             item.IsSelected = true;
             await OpenSelected();
