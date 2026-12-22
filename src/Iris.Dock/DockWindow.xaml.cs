@@ -18,7 +18,8 @@ public partial class DockWindow : Window
     private double Pitch => ButtonWidth + _session.Preferences.Spacing;
     private const double PlatePadding = 10;
     private const double GroupGap = 10;
-    private double ExpansionAtCenter => _session.Preferences.IconSize * _session.Preferences.Magnification / 100.0 + 3;
+    private double ExpansionAtCenter => (_session.Preferences.IconSize + 6) * _session.Preferences.Magnification / 100.0;
+    private double HoverReserve => Math.Ceiling(ExpansionAtCenter * 4 + 24);
     private double ReservedHeight => _session.Preferences.IconSize + 27;
     private readonly DockSession _session;
     private DisplayMonitor _monitor;
@@ -30,6 +31,7 @@ public partial class DockWindow : Window
     private readonly DispatcherTimer _feedbackTimeout = new() { Interval = TimeSpan.FromSeconds(3) };
     private double PlateWidth => (_buttons.Count - 1) * Pitch + ButtonWidth + 2 * PlatePadding + GapsBefore(_buttons.Count);
     private double _pointerX = double.NaN;
+    private double _hoverAnchorX;
     private TimeSpan? _lastFrame;
     private bool _rendering;
     private ContextMenu? _menu;
@@ -97,6 +99,7 @@ public partial class DockWindow : Window
     }
 
     internal nint MonitorHandle => _monitor.Handle;
+    internal DisplayMonitor Monitor => _monitor;
     internal void OpenOptions() => _session.ShowOptions();
     internal (Point Anchor, Rect WorkArea) LauncherPlacement() =>
         (Surface.PointToScreen(new Point(Width / 2, 54)), _monitor.WorkArea);
@@ -197,7 +200,7 @@ public partial class DockWindow : Window
         var bottom = _reservation is { Bounds.IsEmpty: false } reservation
             ? reservation.Bounds.Bottom : workArea.Bottom;
         bottom = Math.Min(bottom, _trayTop);
-        Width = PlateWidth + 48;
+        Width = Math.Min(PlateWidth + HoverReserve, workArea.Width / dpi.DpiScaleX);
         var left = workArea.Left + (workArea.Width - Width * dpi.DpiScaleX) / 2;
         var top = bottom - (Height + 3) * dpi.DpiScaleY;
         DisplayMonitor.MoveWindow(window, (int)Math.Round(left), (int)Math.Round(top));
@@ -223,11 +226,9 @@ public partial class DockWindow : Window
             DockControl.Options => "Opções do Íris",
             _ => "Janelas",
         });
-        var tileBrush = new SolidColorBrush(Colors.White) { Opacity = .075 };
         var icon = new Border
         {
             Width = 34, Height = 34,
-            Background = tileBrush,
             CornerRadius = new CornerRadius(9),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
@@ -299,7 +300,7 @@ public partial class DockWindow : Window
         var appId = app?.Id ?? (running is not null ? _session.IdForWindow(running) : id);
         bool Matches(DesktopWindow window) => app?.Matches(window) ??
             (running is not null && DockLayout.Keys.Equals(appId, _session.IdForWindow(window)));
-        var visual = new DockButton(appId, app, Matches, control, icon, button, indicator, tileBrush, shift, scale, lift);
+        var visual = new DockButton(appId, app, Matches, control, icon, button, indicator, shift, scale, lift);
         UpdateButtonSize(visual);
         button.Click += async (_, _) => await OnButtonClick(visual);
         button.ContextMenuOpening += (_, e) =>
@@ -388,6 +389,7 @@ public partial class DockWindow : Window
         try
         {
             app.Launch();
+            _session.RecordUse(app);
             _launching[app.Id] = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 2;
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or System.Runtime.InteropServices.COMException)
@@ -414,7 +416,11 @@ public partial class DockWindow : Window
 
     internal Task OpenInstalledApp(InstalledApp app)
     {
-        try { InstalledApps.Open(app); }
+        try
+        {
+            InstalledApps.Open(app);
+            _session.RecordUse(app);
+        }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or
             System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
@@ -450,7 +456,10 @@ public partial class DockWindow : Window
         DesktopWindows.Activate(window.Handle);
         await Task.Delay(140);
         if (DesktopWindows.IsForeground(window.Handle))
+        {
+            _session.RecordUse(window);
             RefreshIndicators(_session.Capture());
+        }
         else if (DesktopWindows.Exists(window.Handle))
             Notify("O Windows não trouxe essa janela para frente.");
     }
@@ -691,7 +700,7 @@ public partial class DockWindow : Window
             .ToDictionary(pair => pair.id, pair => pair.index, DockLayout.Keys);
         int Rank(AppSlot slot) => ranks.GetValueOrDefault(slot.Id, int.MaxValue);
         var logicalWidth = _monitor.WorkArea.Width / VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var capacity = Math.Max(1, (int)((logicalWidth - 90) / Pitch) - 3);
+        var capacity = Math.Max(1, (int)((logicalWidth - HoverReserve - 42) / Pitch) - 3);
         var desired = applications.OrderByDescending(slot => slot.Pin is not null).ThenBy(Rank)
             .Take(capacity).OrderBy(Rank).ToArray();
         var existing = _buttons.Where(button => button.Control == DockControl.App).ToArray();
@@ -923,7 +932,8 @@ public partial class DockWindow : Window
             return;
         var elapsed = _lastFrame is { } previous ? (frame.RenderingTime - previous).TotalSeconds : 1.0 / 60;
         _lastFrame = frame.RenderingTime;
-        var fraction = 1 - Math.Exp(-18 * Math.Clamp(elapsed, 0, .05));
+        var speed = double.IsNaN(_pointerX) ? 16 : 25;
+        var fraction = 1 - Math.Exp(-speed * Math.Clamp(elapsed, 0, .05));
         if (!DrawFrame(fraction))
             StopRendering();
     }
@@ -950,27 +960,34 @@ public partial class DockWindow : Window
 
     private bool DrawFrame(double fraction)
     {
-        var magnification = _session.Preferences.Magnification / 100.0;
+        var design = _session.Preferences;
+        var magnification = design.Magnification / 100.0;
         var tracking = !double.IsNaN(_pointerX) && SystemParameters.ClientAreaAnimation && magnification > 0;
+        if (tracking)
+            _hoverAnchorX = _pointerX;
         var moving = false;
         var extraWidth = 0.0;
+        var leftExpansion = 0.0;
         for (var index = 0; index < _buttons.Count; index++)
         {
             var button = _buttons[index];
             var center = BaseLeft(index) + ButtonWidth / 2;
-            var distance = (_pointerX - center) / 49;
+            var distance = (_pointerX - center) / (Pitch * 1.05);
             var target = tracking ? Math.Exp(-distance * distance) : 0;
             var next = button.Weight + (target - button.Weight) * fraction;
             if (Math.Abs(target - next) < .002)
                 next = target;
             moving |= next != target;
             button.Weight = next;
-            extraWidth += next * ExpansionAtCenter;
+            var expansion = next * ExpansionAtCenter;
+            extraWidth += expansion;
+            leftExpansion += expansion * Math.Clamp((_hoverAnchorX - center) / Pitch + .5, 0, 1);
         }
 
         HitArea.Width = PlateWidth + extraWidth;
-        Canvas.SetLeft(HitArea, (Width - HitArea.Width) / 2);
-        var shift = -extraWidth / 2;
+        var margin = (Width - PlateWidth) / 2;
+        var shift = Math.Clamp(-leftExpansion, -margin, Math.Max(-margin, margin - extraWidth));
+        Canvas.SetLeft(HitArea, margin + shift);
         for (var index = 0; index < _buttons.Count; index++)
         {
             var button = _buttons[index];
@@ -979,8 +996,7 @@ public partial class DockWindow : Window
             Canvas.SetLeft(button.Button, baseLeft);
             button.Shift.X = shift + extra / 2;
             button.Scale.ScaleX = button.Scale.ScaleY = 1 + magnification * button.Weight;
-            button.Lift.Y = -2.5 * button.Weight;
-            button.TileBrush.Opacity = .055 * button.Weight;
+            button.Lift.Y = -7 * magnification * button.Weight;
             shift += extra;
         }
         return moving;
@@ -1028,7 +1044,7 @@ public partial class DockWindow : Window
     private sealed record AppSlot(string Id, PinnedApp? Pin, DesktopWindow? Window);
 
     private sealed record DockButton(string Id, PinnedApp? App, Func<DesktopWindow, bool> Matches, DockControl Control,
-        Border Icon, Button Button, Border Indicator, SolidColorBrush TileBrush, TranslateTransform Shift,
+        Border Icon, Button Button, Border Indicator, TranslateTransform Shift,
         ScaleTransform Scale, TranslateTransform Lift)
     {
         public double Weight { get; set; }

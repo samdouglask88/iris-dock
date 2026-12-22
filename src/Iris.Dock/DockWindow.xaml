@@ -57,7 +57,7 @@
     <Canvas.RenderTransform>
       <TranslateTransform x:Name="PresentationOffset" />
     </Canvas.RenderTransform>
-    <Border x:Name="HitArea" Canvas.Top="54" Background="#0C000000" />
+    <Border x:Name="HitArea" Canvas.Top="54" Background="#01000000" />
 
     <Border x:Name="Feedback" Canvas.Top="4" Padding="12,7" CornerRadius="10"
             Background="#F31C3553" BorderBrush="#87C2E4FA" BorderThickness="1"

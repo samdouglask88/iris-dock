@@ -18,6 +18,9 @@ public partial class DockOptions : Window
         IconSize.Value = preferences.IconSize;
         Spacing.Value = preferences.Spacing;
         Magnification.Value = preferences.Magnification;
+        GlassEnabled.IsChecked = preferences.GlassEnabled;
+        GlassOpacity.Value = preferences.GlassOpacity;
+        GlassCorners.Value = preferences.GlassCorners;
         AnimateWindows.IsChecked = preferences.AnimateWindows;
         ReplaceTaskbar.IsChecked = preferences.ReplaceTaskbar;
     }
@@ -31,6 +34,10 @@ public partial class DockOptions : Window
             IconSize = (int)IconSize.Value,
             Spacing = (int)Spacing.Value,
             Magnification = (int)Magnification.Value,
+            GlassEnabled = GlassEnabled.IsChecked == true,
+            GlassOpacity = (int)GlassOpacity.Value,
+            GlassCorners = (int)GlassCorners.Value,
+            DesignVersion = 1,
             AnimateWindows = AnimateWindows.IsChecked == true,
             ReplaceTaskbar = ReplaceTaskbar.IsChecked == true,
         });

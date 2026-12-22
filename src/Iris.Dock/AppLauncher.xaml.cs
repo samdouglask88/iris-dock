@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,25 +10,36 @@ using System.Windows.Threading;
 
 namespace Iris.Dock;
 
-internal sealed record LauncherEntry(string Name, string Section, Func<Task> Open,
-    ImageSource? Icon = null, Lazy<Task<ImageSource?>>? ShellIcon = null);
+internal sealed record LauncherEntry(string Id, string Name, string Section, Func<Task> Open,
+    ImageSource? Icon = null, Lazy<Task<ImageSource?>>? ShellIcon = null,
+    string? RegisteredId = null, string? Executable = null);
 
 public partial class AppLauncher : Window
 {
     private readonly DockWindow _dock;
     private readonly LauncherEntry[] _immediate;
+    private readonly AppUsage _usage;
+    private readonly DockPreferences _design;
+    private Rect _panelBounds = Rect.Empty;
     private LauncherEntry[] _installed = [];
+    private LauncherEntry[] _entries;
     private readonly ObservableCollection<LauncherEntry> _results = [];
     private bool _closed;
     private bool _opening;
 
     internal DockWindow Dock => _dock;
 
-    internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>> installed)
+    internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>> installed, AppUsage usage,
+        DockPreferences design)
     {
         _dock = dock;
         _immediate = immediate;
+        _entries = immediate;
+        _usage = usage;
+        _design = design;
         InitializeComponent();
+        InitializeGlass();
+        InitializeSystemControls();
         Results.ItemsSource = _results;
         UpdateResults();
         SourceInitialized += (_, _) => PositionNearDock();
@@ -51,14 +60,16 @@ public partial class AppLauncher : Window
             var apps = await installed;
             if (_closed)
                 return;
-            _installed = apps.Select(app => new LauncherEntry(app.Name, "",
+            _installed = apps.Select(app => new LauncherEntry("shell:" + app.Id, app.Name, "",
                 () => _dock.OpenInstalledApp(app),
-                ShellIcon: new Lazy<Task<ImageSource?>>(() => ShellIcons.LoadAsync(null, null, app)))).ToArray();
+                ShellIcon: new Lazy<Task<ImageSource?>>(() => ShellIcons.LoadAsync(null, null, app)),
+                RegisteredId: app.Id, Executable: app.Executable)).ToArray();
+            _entries = MergeRegisteredApps();
             UpdateResults();
         };
         Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            if (!_closed && !IsActive)
+            if (!_closed && !IsActive && !_changingRadio)
                 Close();
         });
         Closed += (_, _) => _closed = true;
@@ -77,7 +88,9 @@ public partial class AppLauncher : Window
         var left = Math.Clamp(anchor.X - Width * dpi.DpiScaleX / 2, work.Left,
             Math.Max(work.Left, work.Right - Width * dpi.DpiScaleX));
         var top = Math.Max(work.Top, anchor.Y - Height * dpi.DpiScaleY - 9);
-        DisplayMonitor.MoveWindow(h, (int)Math.Round(left), (int)Math.Round(top));
+        _panelBounds = new Rect(Math.Round(left), Math.Round(top),
+            Math.Round(Width * dpi.DpiScaleX), Math.Round(Height * dpi.DpiScaleY));
+        DisplayMonitor.MoveWindow(h, (int)_panelBounds.X, (int)_panelBounds.Y);
     }
 
     private void OnQueryChanged(object sender, TextChangedEventArgs e)
@@ -91,7 +104,15 @@ public partial class AppLauncher : Window
         var query = Query.Text.Trim();
         Placeholder.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var comparer = CultureInfo.CurrentCulture.CompareInfo;
-        var matches = _immediate.Concat(_installed.OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase))
+        var frequent = query.Length == 0 ? _entries
+            .Select(app => (App: app, Rank: Rank(app)))
+            .Where(item => item.Rank.Count > 0)
+            .OrderByDescending(item => item.Rank.Count)
+            .ThenByDescending(item => item.Rank.LastUsed)
+            .DistinctBy(item => item.App.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(5).Select(item => item.App with { Section = "Frequente" }).ToArray() : [];
+        UsageHeading.Visibility = frequent.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var matches = frequent.Concat(_entries)
             .DistinctBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
             .Where(app => query.Length == 0 ||
                 comparer.IndexOf(app.Name, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
@@ -100,6 +121,44 @@ public partial class AppLauncher : Window
             _results.Add(app);
         Empty.Visibility = _results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Results.SelectedIndex = _results.Count > 0 ? 0 : -1;
+    }
+
+    private LauncherEntry[] MergeRegisteredApps()
+    {
+        var registered = _installed.ToDictionary(app => app.RegisteredId!, DockLayout.Keys);
+        var byExecutable = _installed.Where(app => !string.IsNullOrWhiteSpace(app.Executable))
+            .GroupBy(app => app.Executable!, DockLayout.Keys)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.First(), DockLayout.Keys);
+        var used = new HashSet<string>(DockLayout.Keys);
+        var merged = new List<LauncherEntry>();
+        foreach (var app in _immediate)
+        {
+            var match = (app.RegisteredId is { } id ? registered.GetValueOrDefault(id) : null) ??
+                (app.Executable is { } file ? byExecutable.GetValueOrDefault(file) : null);
+            if (match is null)
+                merged.Add(app);
+            else if (used.Add(match.Id))
+                merged.Add(app with
+                {
+                    RegisteredId = match.RegisteredId,
+                    Name = app.Section == "Fixado" ? app.Name : match.Name,
+                    ShellIcon = app.Icon is null ? match.ShellIcon : null,
+                });
+        }
+        merged.AddRange(_installed.Where(app => !used.Contains(app.Id))
+            .OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase));
+        return merged.ToArray();
+    }
+
+    private (int Count, DateTimeOffset LastUsed) Rank(LauncherEntry app)
+    {
+        var local = _usage.Find(app.Id);
+        var shell = app.RegisteredId is { } id && !DockLayout.Keys.Equals(app.Id, "shell:" + id)
+            ? _usage.Find("shell:" + id) : null;
+        var lastLocal = local?.LastUsed ?? DateTimeOffset.MinValue;
+        var lastShell = shell?.LastUsed ?? DateTimeOffset.MinValue;
+        return ((local?.Count ?? 0) + (shell?.Count ?? 0), lastLocal > lastShell ? lastLocal : lastShell);
     }
 
     private async void OnLauncherKey(object sender, KeyEventArgs e)
@@ -152,22 +211,6 @@ public partial class AppLauncher : Window
     }
 
     private void OnIrisOptions(object sender, RoutedEventArgs e) => _dock.OpenOptions();
-
-    private void OnSystemSetting(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string uri })
-            return;
-        try
-        {
-            using var settings = Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
-        }
-        catch (Win32Exception)
-        {
-            _dock.Notify("Não foi possível abrir as configurações do Windows.");
-        }
-        if (!_closed)
-            Close();
-    }
 
     private async Task OpenSelected()
     {

@@ -7,7 +7,13 @@ internal sealed record DockPreferences
 {
     public int IconSize { get; init; } = 28;
     public int Spacing { get; init; } = 5;
-    public int Magnification { get; init; } = 23;
+    public const int DefaultMagnification = 55;
+    public const int MaxMagnification = 85;
+    public int Magnification { get; init; } = DefaultMagnification;
+    public bool GlassEnabled { get; init; } = true;
+    public int GlassOpacity { get; init; } = 62;
+    public int GlassCorners { get; init; } = 20;
+    public int DesignVersion { get; init; }
     public bool AnimateWindows { get; init; } = true;
     public bool ReplaceTaskbar { get; init; } = true;
 
@@ -25,7 +31,11 @@ internal sealed record DockPreferences
                 {
                     IconSize = Math.Clamp(saved.IconSize, 22, 44),
                     Spacing = Math.Clamp(saved.Spacing, 2, 16),
-                    Magnification = Math.Clamp(saved.Magnification, 0, 40),
+                    Magnification = saved is { DesignVersion: 0, Magnification: 23 }
+                        ? DefaultMagnification : Math.Clamp(saved.Magnification, 0, MaxMagnification),
+                    GlassOpacity = Math.Clamp(saved.GlassOpacity, 20, 95),
+                    GlassCorners = Math.Clamp(saved.GlassCorners, 10, 32),
+                    DesignVersion = 1,
                 };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }

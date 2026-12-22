@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Iris.Dock;
 
-internal sealed record InstalledApp(string Name, string Id);
+internal sealed record InstalledApp(string Name, string Id, string? Executable = null);
 
 internal static class InstalledApps
 {
@@ -42,7 +42,12 @@ internal static class InstalledApps
                             var name = (string?)((dynamic)item).Name;
                             var id = (string?)((dynamic)item).Path;
                             if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(id))
-                                apps.Add(new InstalledApp(name, id));
+                            {
+                                string? executable = null;
+                                try { executable = ((dynamic)item).ExtendedProperty("System.Link.TargetParsingPath") as string; }
+                                catch (COMException) { }
+                                apps.Add(new InstalledApp(name, id, executable));
+                            }
                         }
                         finally { Release(item); }
                     }

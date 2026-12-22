@@ -13,6 +13,7 @@ internal sealed class DockSession : IDisposable
     private readonly System.Windows.Forms.NotifyIcon _tray;
     private readonly IReadOnlyList<PinnedApp> _defaults = PinnedApp.CreateDefaults();
     private DockLayout _layout;
+    private readonly AppUsage _usage = new();
     private bool _layoutNeedsSave;
     private DockOptions? _options;
     private AppLauncher? _launcher;
@@ -56,6 +57,14 @@ internal sealed class DockSession : IDisposable
         _defaults.FirstOrDefault(app => app.Matches(window))?.Id ?? DockPin.IdFor(window.AppKey);
 
     public DockPin? PinForWindow(DesktopWindow window) => DockPin.FromWindow(window, _defaults);
+
+    public void RecordUse(PinnedApp app) =>
+        _usage.Record(app.Id, _layout.Pins.FirstOrDefault(pin => DockLayout.Keys.Equals(pin.Id, app.Id)) ??
+            _usage.Find(app.Id)?.Link ?? new DockPin(app.Id));
+
+    public void RecordUse(DesktopWindow window) => _usage.Record(IdForWindow(window), PinForWindow(window));
+
+    public void RecordUse(InstalledApp app) => _usage.Record("shell:" + app.Id);
 
     public void TogglePin(DockPin pin, IEnumerable<string> visible) =>
         SetLayout(_layout.Toggle(pin, visible.Concat(VisibleAppIds())));
@@ -137,19 +146,26 @@ internal sealed class DockSession : IDisposable
         var snapshot = Capture();
         System.Windows.Media.ImageSource? FindIcon(string id) => dock.LauncherIcon(id) ??
             _docks.Values.Select(other => other.LauncherIcon(id)).OfType<System.Windows.Media.ImageSource>().FirstOrDefault();
-        var pins = PinnedApps.Select(app => new LauncherEntry(app.Name, "Fixado",
-            () => dock.OpenLauncherPin(app), FindIcon(app.Id)));
+        var pins = PinnedApps.Select(app => new LauncherEntry(app.Id, app.Name, "Fixado",
+            () => dock.OpenLauncherPin(app), FindIcon(app.Id), RegisteredId: app.ShellAppId, Executable: app.LaunchTarget));
         var running = snapshot.Windows.Where(window => !PinnedApps.Any(app => app.Matches(window)))
             .DistinctBy(IdForWindow, DockLayout.Keys)
-            .Select(window => new LauncherEntry(window.MainProcess, "Aberto",
-                () => dock.OpenLauncherWindow(window), FindIcon(IdForWindow(window))));
-        var launcher = new AppLauncher(dock, pins.Concat(running).ToArray(), InstalledApps.ReadAsync());
+            .Select(window => new LauncherEntry(IdForWindow(window), window.MainProcess, "Aberto",
+                () => dock.OpenLauncherWindow(window), FindIcon(IdForWindow(window)),
+                RegisteredId: window.PackageAppId ?? window.AppId, Executable: window.Executable));
+        var used = _usage.Links.Select(pin => pin.Resolve(_defaults)).OfType<PinnedApp>()
+            .Select(app => new LauncherEntry(app.Id, app.Name, "", () => dock.OpenLauncherPin(app),
+                ShellIcon: new Lazy<Task<System.Windows.Media.ImageSource?>>(() => ShellIcons.LoadAsync(app, null)),
+                RegisteredId: app.ShellAppId, Executable: app.LaunchTarget));
+        var entries = pins.Concat(running).Concat(used).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
+        var launcher = new AppLauncher(dock, entries, InstalledApps.ReadAsync(), _usage, Preferences);
         _launcher = launcher;
         launcher.Closed += (_, _) =>
         {
             _launcher = null;
             _launcherClosedAt = Environment.TickCount64;
         };
+        launcher.PrepareGlass();
         launcher.Show();
         launcher.Activate();
     }

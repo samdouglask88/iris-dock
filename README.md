@@ -14,9 +14,9 @@ Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íri
 
 Clique com o botão direito em um app para **Fixar no dock** ou **Desafixar do dock**. Arraste os ícones para mudar de posição ou, com um ícone em foco, use **Ctrl + ←** ou **Ctrl + →**. A lista de apps fixados e a ordem são compartilhadas entre os monitores e salvas a cada mudança.
 
-O Íris começa a funcionar assim que abre e fica na área de notificação. Para ajustar tamanho, espaçamento, ampliação ou animações das janelas, abra **Opções do Íris** pela engrenagem do dock, pela área de notificação ou pelo menu **Janelas**. O botão **Salvar** aplica e guarda a configuração.
+O Íris começa a funcionar assim que abre e fica na área de notificação. Em **Opções do Íris → Design**, ajuste tamanho e espaçamento dos ícones, ampliação ao passar o mouse e o vidro do painel de aplicativos e controles. O vidro tem opções de intensidade da tinta e arredondamento. A aba **Comportamento** controla a ocultação das barras e as animações das janelas. O botão **Salvar** aplica e guarda a configuração.
 
-O Íris oculta as barras do Windows em todos os monitores enquanto a substituição está ativa. Clique no símbolo do Windows no dock ou pressione **Win** para abrir o painel do Íris, com busca de aplicativos e atalhos para rede, Bluetooth, som e tela. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
+O Íris oculta as barras do Windows em todos os monitores enquanto a substituição está ativa. Clique no símbolo do Windows no dock ou pressione **Win** para abrir o painel. Os apps mais usados pelo Íris aparecem primeiro, com a frequência salva no computador. Clique em **Volume** para escolher uma saída de áudio conectada. O brilho é ajustado no monitor em que o painel foi aberto e depende do suporte do monitor ao controle pelo Windows. O Bluetooth só aparece se o Windows detectar um adaptador. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 

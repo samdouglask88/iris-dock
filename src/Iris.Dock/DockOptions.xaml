@@ -1,7 +1,7 @@
 <Window x:Class="Iris.Dock.DockOptions"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Opções do Íris" Width="462" SizeToContent="Height" WindowStartupLocation="CenterScreen"
+        Title="Opções do Íris" Width="500" SizeToContent="Height" WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize" Background="#FF161F26" Foreground="#FFF0F6F7"
         FontFamily="Segoe UI Variable, Segoe UI" UseLayoutRounding="True">
   <Window.Resources>
@@ -18,15 +18,39 @@
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="13,6" />
     </Style>
+    <Style TargetType="TabItem">
+      <Setter Property="Foreground" Value="#FFBCD3DD" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TabItem">
+            <Border x:Name="Tab" Background="#FF202D34" CornerRadius="8" Padding="13,8" Margin="0,0,5,4"
+                    BorderBrush="Transparent" BorderThickness="1">
+              <ContentPresenter ContentSource="Header" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Tab" Property="Background" Value="#FF31596D" />
+                <Setter Property="Foreground" Value="#FFF0FAFE" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Tab" Property="BorderBrush" Value="#FFB5E8FC" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
   <StackPanel Margin="25,21,25,20">
     <TextBlock Text="Opções do Íris" FontSize="23" FontWeight="SemiBold" />
-    <Border Margin="0,18,0,13" Padding="16,13" Background="#FF202D34" CornerRadius="12">
+    <TabControl Margin="0,16,0,0" BorderThickness="0" Background="Transparent" Foreground="#FFF0F6F7" Padding="0">
+    <TabItem Header="Design">
+    <Border Margin="0,6,0,0" Padding="16,13,16,15" Background="#FF202D34" CornerRadius="12">
       <StackPanel>
-        <TextBlock Text="Aparência" FontWeight="SemiBold" Margin="0,0,0,10" />
+        <TextBlock Text="Ícones e movimento" FontWeight="SemiBold" Margin="0,0,0,7" />
         <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="128" />
+            <ColumnDefinition Width="146" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="44" />
           </Grid.ColumnDefinitions>
@@ -45,21 +69,47 @@
                   AutomationProperties.LabeledBy="{Binding ElementName=SpacingLabel}" />
           <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
                      Text="{Binding Value, ElementName=Spacing, StringFormat={}{0:0} px}" />
-          <TextBlock x:Name="MagnificationLabel" Grid.Row="2" Text="Ampliação" VerticalAlignment="Center" />
-          <Slider x:Name="Magnification" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="40"
+          <TextBlock x:Name="MagnificationLabel" Grid.Row="2" Text="Ampliação ao passar" VerticalAlignment="Center" />
+          <Slider x:Name="Magnification" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="85"
                   AutomationProperties.LabeledBy="{Binding ElementName=MagnificationLabel}" />
           <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
                      Text="{Binding Value, ElementName=Magnification, StringFormat={}{0:0}%}" />
         </Grid>
+        <Separator Margin="0,8,0,4" Background="#576F8290" />
+        <CheckBox x:Name="GlassEnabled" Content="Vidro no painel do Íris" FontWeight="SemiBold" Margin="0,8,0,3" />
+        <Grid IsEnabled="{Binding IsChecked, ElementName=GlassEnabled}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="146" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="44" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="35" />
+            <RowDefinition Height="35" />
+          </Grid.RowDefinitions>
+          <TextBlock x:Name="GlassOpacityLabel" Text="Intensidade da tinta" VerticalAlignment="Center" />
+          <Slider x:Name="GlassOpacity" Grid.Column="1" Minimum="20" Maximum="95"
+                  AutomationProperties.LabeledBy="{Binding ElementName=GlassOpacityLabel}" />
+          <TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
+                     Text="{Binding Value, ElementName=GlassOpacity, StringFormat={}{0:0}%}" />
+          <TextBlock x:Name="GlassCornersLabel" Grid.Row="1" Text="Arredondamento" VerticalAlignment="Center" />
+          <Slider x:Name="GlassCorners" Grid.Row="1" Grid.Column="1" Minimum="10" Maximum="32"
+                  AutomationProperties.LabeledBy="{Binding ElementName=GlassCornersLabel}" />
+          <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
+                     Text="{Binding Value, ElementName=GlassCorners, StringFormat={}{0:0} px}" />
+        </Grid>
       </StackPanel>
     </Border>
-    <Border Padding="16,13,16,15" Background="#FF202D34" CornerRadius="12">
+    </TabItem>
+    <TabItem Header="Comportamento">
+    <Border Margin="0,6,0,0" Padding="16,13,16,15" Background="#FF202D34" CornerRadius="12">
       <StackPanel>
-        <TextBlock Text="Comportamento" FontWeight="SemiBold" />
         <CheckBox x:Name="AnimateWindows" Content="Animar ao minimizar e restaurar janelas" />
         <CheckBox x:Name="ReplaceTaskbar" Content="Ocultar as barras do Windows enquanto o Íris estiver aberto" />
       </StackPanel>
     </Border>
+    </TabItem>
+    </TabControl>
     <DockPanel Margin="0,16,0,0" LastChildFill="False">
       <Button DockPanel.Dock="Left" Content="Restaurar padrões" Click="RestoreDefaults" />
       <Button DockPanel.Dock="Right" Content="Salvar" IsDefault="True" Click="Save" Background="#FFD9EEDD" Foreground="#FF132823" />
