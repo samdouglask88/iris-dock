@@ -225,9 +225,9 @@ public partial class DockOptions : Window
 
     private void UpdatePanelPreview(DockPreferences draft)
     {
-        var alpha = draft.GlassEnabled ? (byte)Math.Round(255 * draft.GlassOpacity / 100.0) : (byte)255;
-        PanelPreview.Background = new LinearGradientBrush(Color.FromArgb(alpha, 32, 59, 77),
-            Color.FromArgb(alpha, 16, 31, 50), 120);
+        PanelPreview.Background = new LinearGradientBrush(
+            draft.GlassEnabled ? AppLauncher.GlassColor(75, 135, 157, draft.GlassOpacity) : Color.FromRgb(36, 49, 63),
+            draft.GlassEnabled ? AppLauncher.GlassColor(31, 63, 91, draft.GlassOpacity) : Color.FromRgb(20, 29, 40), 120);
         PanelPreview.BorderBrush = new SolidColorBrush(draft.GlassEnabled
             ? Color.FromRgb(151, 196, 216) : Color.FromRgb(71, 102, 120));
         PanelPreview.CornerRadius = new CornerRadius(draft.GlassCorners * .72);

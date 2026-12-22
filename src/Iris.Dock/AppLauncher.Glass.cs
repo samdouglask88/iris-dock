@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -8,7 +7,8 @@ namespace Iris.Dock;
 
 public partial class AppLauncher
 {
-    private const int BackdropPadding = 32;
+    private const int BackdropPadding = 38;
+    private const int BackdropSampleWidth = 152;
     private bool GlassActive => _design.GlassEnabled && !SystemParameters.HighContrast;
 
     private void InitializeGlass()
@@ -17,7 +17,6 @@ public partial class AppLauncher
         Panel.CornerRadius = new CornerRadius(corners);
         PanelInterior.SizeChanged += (_, e) => PanelInterior.Clip = new RectangleGeometry(
             new Rect(e.NewSize), corners - 1, corners - 1);
-        GlassTint.Opacity = GlassActive ? _design.GlassOpacity / 100.0 : 1;
         GlassSheen.Visibility = GlassActive ? Visibility.Visible : Visibility.Collapsed;
         if (!GlassActive)
             Panel.BorderBrush = new SolidColorBrush(Color.FromRgb(70, 99, 117));
@@ -39,32 +38,60 @@ public partial class AppLauncher
         var dpi = VisualTreeHelper.GetDpi(this);
         var padX = (int)Math.Ceiling(BackdropPadding * dpi.DpiScaleX);
         var padY = (int)Math.Ceiling(BackdropPadding * dpi.DpiScaleY);
-        var width = (int)_panelBounds.Width + 2 * padX;
-        var height = (int)_panelBounds.Height + 2 * padY;
+        var region = _panelBounds;
+        region.Inflate(padX, padY);
+        region.Intersect(_dock.Monitor.Bounds);
+        if (region.IsEmpty)
+            return;
+
         try
         {
-            using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            using var bitmap = new System.Drawing.Bitmap((int)region.Width, (int)region.Height,
+                System.Drawing.Imaging.PixelFormat.Format24bppRgb);
             using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
-            {
-                graphics.CopyFromScreen((int)_panelBounds.X - padX, (int)_panelBounds.Y - padY,
-                    0, 0, bitmap.Size);
-            }
-            var handle = bitmap.GetHbitmap();
-            try
-            {
-                var source = Imaging.CreateBitmapSourceFromHBitmap(handle, 0, Int32Rect.Empty,
-                    BitmapSizeOptions.FromEmptyOptions());
-                source.Freeze();
-                Backdrop.Source = source;
-            }
-            finally { DeleteObject(handle); }
+                graphics.CopyFromScreen((int)region.Left, (int)region.Top, 0, 0, bitmap.Size);
+            Backdrop.Source = ToneBackdrop(bitmap);
+            GlassTint.Visibility = Visibility.Collapsed;
         }
-        catch (Exception exception) when (exception is ExternalException or ArgumentException)
+        catch (Exception exception) when (exception is System.Runtime.InteropServices.ExternalException or ArgumentException)
         {
             // Keep the tinted surface if the desktop cannot be sampled.
         }
     }
 
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(nint handle);
+    private BitmapSource ToneBackdrop(System.Drawing.Bitmap source)
+    {
+        var width = Math.Min(source.Width, BackdropSampleWidth);
+        var height = Math.Max(1, (int)Math.Round(source.Height * (double)width / source.Width));
+        using var sample = new System.Drawing.Bitmap(width, height);
+        using (var graphics = System.Drawing.Graphics.FromImage(sample))
+        {
+            graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            graphics.DrawImage(source, 0, 0, width, height);
+        }
+
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var samplePixel = sample.GetPixel(x, y);
+            var tone = GlassColor(samplePixel.R, samplePixel.G, samplePixel.B, _design.GlassOpacity);
+            var index = (y * width + x) * 4;
+            pixels[index] = tone.B;
+            pixels[index + 1] = tone.G;
+            pixels[index + 2] = tone.R;
+        }
+
+        var backdrop = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
+        backdrop.Freeze();
+        return backdrop;
+    }
+
+    internal static Color GlassColor(byte red, byte green, byte blue, int tint)
+    {
+        // Compress the brightness of the backdrop without washing out its hue.
+        var peak = Math.Max(red, Math.Max(green, blue));
+        var scale = (112 - 60 * tint / 100.0) / (68 + peak);
+        return Color.FromRgb((byte)(17 + red * scale), (byte)(20 + green * scale), (byte)(26 + blue * scale));
+    }
 }

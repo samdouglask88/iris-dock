@@ -8,7 +8,7 @@
         SnapsToDevicePixels="True" UseLayoutRounding="True">
   <Window.Resources>
     <Style x:Key="QuickSetting" TargetType="ButtonBase">
-      <Setter Property="Background" Value="#77325568" />
+      <Setter Property="Background" Value="#593C4B56" />
       <Setter Property="Foreground" Value="#FFF0FAFD" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Padding" Value="10,7" />
@@ -44,13 +44,13 @@
       </Setter>
     </Style>
     <Style x:Key="LevelCard" TargetType="Border">
-      <Setter Property="Background" Value="#522C4C5B" />
+      <Setter Property="Background" Value="#5037424F" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Padding" Value="9,8,9,5" />
       <Setter Property="Margin" Value="4,4,4,2" />
     </Style>
     <Style x:Key="Reading" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#FFB5CBD5" />
+      <Setter Property="Foreground" Value="#FFD0DFE6" />
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style x:Key="LevelSlider" TargetType="Slider">
@@ -146,38 +146,38 @@
       </Setter>
     </Style>
   </Window.Resources>
-  <Border x:Name="Panel" CornerRadius="20" Background="#FF142531" BorderThickness="1">
+  <Border x:Name="Panel" CornerRadius="20" Background="#FF151D27" BorderThickness="1">
     <Border.RenderTransform>
       <TranslateTransform x:Name="PanelOffset" />
     </Border.RenderTransform>
     <Border.BorderBrush>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0.8,1">
-        <GradientStop Color="#DAE3FAFF" Offset="0" />
-        <GradientStop Color="#719AC0D6" Offset="0.38" />
-        <GradientStop Color="#405C8398" Offset="1" />
+        <GradientStop Color="#D3F4FAFF" Offset="0" />
+        <GradientStop Color="#759FB4C8" Offset="0.42" />
+        <GradientStop Color="#3F96ABC3" Offset="1" />
       </LinearGradientBrush>
     </Border.BorderBrush>
     <Grid x:Name="PanelInterior">
-      <Image x:Name="Backdrop" Margin="-32" Stretch="Fill" Opacity=".54" IsHitTestVisible="False">
+      <Image x:Name="Backdrop" Margin="-38" Stretch="Fill" IsHitTestVisible="False">
         <Image.Effect>
-          <BlurEffect Radius="28" RenderingBias="Quality" />
+          <BlurEffect Radius="34" RenderingBias="Quality" />
         </Image.Effect>
       </Image>
       <Border x:Name="GlassTint" IsHitTestVisible="False">
         <Border.Background>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#FF203B4D" Offset="0" />
-            <GradientStop Color="#FF192E43" Offset=".53" />
-            <GradientStop Color="#FF101F32" Offset="1" />
+            <GradientStop Color="#FF24313F" Offset="0" />
+            <GradientStop Color="#FF1D2935" Offset=".53" />
+            <GradientStop Color="#FF141D28" Offset="1" />
           </LinearGradientBrush>
         </Border.Background>
       </Border>
       <Border x:Name="GlassSheen" IsHitTestVisible="False">
         <Border.Background>
-          <RadialGradientBrush GradientOrigin=".08,0" Center=".08,0" RadiusX=".93" RadiusY=".77">
-            <GradientStop Color="#46B8F1FF" Offset="0" />
-            <GradientStop Color="#179CE6FF" Offset=".49" />
-            <GradientStop Color="#009CE6FF" Offset="1" />
+          <RadialGradientBrush GradientOrigin=".1,0" Center=".1,0" RadiusX=".93" RadiusY=".78">
+            <GradientStop Color="#24F4F8FF" Offset="0" />
+            <GradientStop Color="#0BF4F8FF" Offset=".54" />
+            <GradientStop Color="#00F4F8FF" Offset="1" />
           </RadialGradientBrush>
         </Border.Background>
       </Border>
@@ -197,7 +197,7 @@
       <TextBlock Text="Aplicativos" Foreground="#FFF0F6F7" FontWeight="SemiBold" FontSize="18" Margin="2,0,0,10" />
       <Grid Grid.Row="1" Margin="0,0,0,8">
         <TextBox x:Name="Query" AutomationProperties.Name="Buscar aplicativos" Height="38" Padding="10,7"
-                 VerticalContentAlignment="Center" Foreground="#FFF0F6F7" Background="#FF293944"
+                 VerticalContentAlignment="Center" Foreground="#FFF0F6F7" Background="#9E202C37"
                  BorderBrush="#668296A0" CaretBrush="#FFF0F6F7" TextChanged="OnQueryChanged">
           <TextBox.Template>
             <ControlTemplate TargetType="TextBox">
@@ -235,10 +235,10 @@
                   </Border>
                   <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                      <Setter TargetName="Tile" Property="Background" Value="#FF2B3D48" />
+                      <Setter TargetName="Tile" Property="Background" Value="#75425261" />
                     </Trigger>
                     <Trigger Property="IsSelected" Value="True">
-                      <Setter TargetName="Tile" Property="Background" Value="#FF345260" />
+                      <Setter TargetName="Tile" Property="Background" Value="#95536C7C" />
                     </Trigger>
                   </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -259,7 +259,7 @@
                 <Image Loaded="OnIconLoaded" DataContextChanged="OnIconEntryChanged" />
               </Grid>
               <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#FFF1F6F7" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="2" Text="{Binding Section}" Foreground="#FFA7C0CB" FontSize="11" Margin="8,1,0,0"/>
+              <TextBlock Grid.Column="2" Text="{Binding Section}" Foreground="#FFD0DFE6" FontSize="11" Margin="8,1,0,0"/>
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
@@ -267,7 +267,7 @@
       <TextBlock Grid.Row="3" x:Name="Empty" Text="Nenhum aplicativo encontrado" Visibility="Collapsed"
                  Foreground="#FFABBDC5" Margin="3,12,0,0" />
       </Grid>
-      <Border Grid.Column="2" VerticalAlignment="Top" Background="#54223845" BorderBrush="#427BA4B1" BorderThickness="1"
+      <Border Grid.Column="2" VerticalAlignment="Top" Background="#45161E28" BorderBrush="#467E91A3" BorderThickness="1"
               CornerRadius="14" Padding="9">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
