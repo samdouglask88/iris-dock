@@ -57,7 +57,7 @@
       <StackPanel>
         <TextBlock Text="Comportamento" FontWeight="SemiBold" />
         <CheckBox x:Name="AnimateWindows" Content="Animar ao minimizar e restaurar janelas" />
-        <CheckBox x:Name="ReplaceTaskbar" Content="Recolher a barra do Windows enquanto o Íris estiver aberto" />
+        <CheckBox x:Name="ReplaceTaskbar" Content="Ocultar as barras do Windows enquanto o Íris estiver aberto" />
       </StackPanel>
     </Border>
     <DockPanel Margin="0,16,0,0" LastChildFill="False">

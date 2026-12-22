@@ -77,6 +77,12 @@ public partial class DockWindow : Window
     }
 
     internal nint MonitorHandle => _monitor.Handle;
+    internal void OpenOptions() => _session.ShowOptions();
+    internal (Point Anchor, Rect WorkArea) LauncherPlacement() =>
+        (Surface.PointToScreen(new Point(Width / 2, 54)), _monitor.WorkArea);
+
+    internal ImageSource? LauncherIcon(string appId) =>
+        (_buttons.FirstOrDefault(button => StringComparer.OrdinalIgnoreCase.Equals(button.App?.Id ?? button.RunningKey, appId))?.Icon.Child as Image)?.Source;
 
     internal void UpdateAppearance()
     {
@@ -183,7 +189,7 @@ public partial class DockWindow : Window
     {
         var name = app?.Name ?? running?.MainProcess ?? (control switch
         {
-            DockControl.Start => "Iniciar",
+            DockControl.Start => "Abrir painel do Íris",
             DockControl.Options => "Opções do Íris",
             _ => "Janelas",
         });
@@ -212,13 +218,14 @@ public partial class DockWindow : Window
         };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         icon.Child = image;
-        if (control != DockControl.App)
+        if (control == DockControl.Start)
+            icon.Child = new ContentControl { Template = (ControlTemplate)FindResource("WindowsStartMark"), Focusable = false, IsHitTestVisible = false };
+        else if (control != DockControl.App)
         {
             icon.Child = new TextBlock
             {
                 Text = control switch
                 {
-                    DockControl.Start => "\uE782",
                     DockControl.Options => "\uE713",
                     _ => "\uE7C4",
                 },
@@ -294,7 +301,7 @@ public partial class DockWindow : Window
     {
         if (visual.Control == DockControl.Start)
         {
-            _session.OpenStart(this);
+            _session.ToggleLauncher(this);
             return;
         }
         if (visual.Control == DockControl.Options)
@@ -346,6 +353,27 @@ public partial class DockWindow : Window
     {
         var monitorDock = _session.ForWindow(window.Handle) ?? this;
         return monitorDock.ActivateWindow(window, monitorDock.FindButton(window) ?? monitorDock.SwitcherButton, toggle);
+    }
+
+    internal Task OpenLauncherWindow(DesktopWindow window) => SelectWindow(window);
+
+    internal Task OpenLauncherPin(PinnedApp app)
+    {
+        if (_session.Capture().Windows.FirstOrDefault(app.Matches) is { } window)
+            return SelectWindow(window);
+        Launch(app);
+        return Task.CompletedTask;
+    }
+
+    internal Task OpenInstalledApp(InstalledApp app)
+    {
+        try { InstalledApps.Open(app); }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or
+            System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Notify($"Não foi possível abrir {app.Name}.");
+        }
+        return Task.CompletedTask;
     }
 
     private async Task ActivateWindow(DesktopWindow window, DockButton target, bool toggle)

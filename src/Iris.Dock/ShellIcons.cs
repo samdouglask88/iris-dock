@@ -15,19 +15,19 @@ internal static class ShellIcons
     private const uint GetIcon = 0x007F;
     private const uint AbortIfHung = 2;
 
-    public static Task<ImageSource?> LoadAsync(PinnedApp? app, DesktopWindow? window) => Task.Run(() =>
+    public static Task<ImageSource?> LoadAsync(PinnedApp? app, DesktopWindow? window, InstalledApp? registered = null) => Task.Run(() =>
     {
         var initialized = CoInitializeEx(0, 0) >= 0;
         try
         {
             if (app?.Id == "Explorer" && FromStock(StockFolder) is { } folderIcon)
                 return folderIcon;
-            var appId = app?.ShellAppId ?? window?.AppId;
+            var appId = registered?.Id ?? app?.ShellAppId ?? window?.AppId;
             if (appId is not null && FromShellApp(appId) is { } packageIcon)
                 return packageIcon;
             if (window is not null && FromWindow(window.Handle) is { } windowIcon)
                 return windowIcon;
-            if (FromFile(window?.Executable ?? app?.LaunchTarget) is { } fileIcon)
+            if (FromFile(window?.Executable ?? app?.LaunchTarget ?? registered?.Id) is { } fileIcon)
                 return fileIcon;
             return DefaultIcon();
         }

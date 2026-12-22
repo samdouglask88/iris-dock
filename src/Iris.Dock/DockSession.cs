@@ -9,8 +9,12 @@ internal sealed class DockSession : IDisposable
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly DispatcherTimer _trayPosition = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly MinimizeEvents _windowEvents;
+    private readonly WindowsKeyTap _windowsKey;
     private readonly System.Windows.Forms.NotifyIcon _tray;
+    private readonly IReadOnlyList<PinnedApp> PinnedApps = PinnedApp.CreateDefaults();
     private DockOptions? _options;
+    private AppLauncher? _launcher;
+    private long _launcherClosedAt;
     private TaskbarReplacement? _replacement;
     private bool _ownsTaskbars;
     private bool _disposed;
@@ -22,12 +26,8 @@ internal sealed class DockSession : IDisposable
             {
                 if (!_disposed)
                     ForWindow(handle)?.OnSystemTransition(handle, minimize);
-            }), handle =>
-            {
-                ActiveWindow = handle;
-                if (WindowsStart.IsSurface(handle))
-                    Application.Current.Dispatcher.BeginInvoke(() => ForWindow(handle)?.Present());
-            });
+            }), handle => ActiveWindow = handle);
+        _windowsKey = new WindowsKeyTap(Application.Current.Dispatcher, () => _ownsTaskbars, OnWindowsKey);
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Opções do Íris", null, (_, _) => ShowOptions());
         menu.Items.Add("Fechar Íris Dock", null, (_, _) => Exit());
@@ -48,6 +48,7 @@ internal sealed class DockSession : IDisposable
 
     public void ShowOptions()
     {
+        _launcher?.Close();
         if (_options is not null)
         {
             _options.Activate();
@@ -75,10 +76,41 @@ internal sealed class DockSession : IDisposable
                 dock.Notify("As opções foram aplicadas apenas nesta sessão.");
     }
 
-    public void OpenStart(DockWindow dock)
+    private void OnWindowsKey(nint origin)
     {
-        dock.Present();
-        WindowsStart.Open();
+        if (_ownsTaskbars && ForWindow(origin) is { } dock)
+            ToggleLauncher(dock);
+    }
+
+    public void ToggleLauncher(DockWindow dock)
+    {
+        if (_launcher is { } previous)
+        {
+            previous.Close();
+            return;
+        }
+        // A click on the dock can deactivate the panel before its click handler runs.
+        if (_disposed || Environment.TickCount64 - _launcherClosedAt < 220)
+            return;
+
+        var snapshot = Capture();
+        System.Windows.Media.ImageSource? FindIcon(string id) => dock.LauncherIcon(id) ??
+            _docks.Values.Select(other => other.LauncherIcon(id)).OfType<System.Windows.Media.ImageSource>().FirstOrDefault();
+        var pins = PinnedApps.Select(app => new LauncherEntry(app.Name, "Fixado",
+            () => dock.OpenLauncherPin(app), FindIcon(app.Id)));
+        var running = snapshot.Windows.Where(window => !PinnedApps.Any(app => app.Matches(window)))
+            .DistinctBy(window => window.AppKey, StringComparer.OrdinalIgnoreCase)
+            .Select(window => new LauncherEntry(window.MainProcess, "Aberto",
+                () => dock.OpenLauncherWindow(window), FindIcon(window.AppKey)));
+        var launcher = new AppLauncher(dock, pins.Concat(running).ToArray(), InstalledApps.ReadAsync());
+        _launcher = launcher;
+        launcher.Closed += (_, _) =>
+        {
+            _launcher = null;
+            _launcherClosedAt = Environment.TickCount64;
+        };
+        launcher.Show();
+        launcher.Activate();
     }
 
     public void Start()
@@ -127,6 +159,8 @@ internal sealed class DockSession : IDisposable
         {
             var dock = _docks[old];
             _docks.Remove(old);
+            if (_launcher?.Dock == dock)
+                _launcher.Close();
             dock.CloseForSession();
         }
         foreach (var monitor in monitors)
@@ -217,6 +251,8 @@ internal sealed class DockSession : IDisposable
         _refresh.Stop();
         _trayPosition.Stop();
         _windowEvents.Dispose();
+        _windowsKey.Dispose();
+        _launcher?.Close();
         _options?.Close();
         _tray.Visible = false;
         _tray.ContextMenuStrip?.Dispose();

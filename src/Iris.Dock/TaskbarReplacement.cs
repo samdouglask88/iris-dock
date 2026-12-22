@@ -133,7 +133,16 @@ internal sealed class TaskbarReplacement : IDisposable
                     var state = ReadState(taskbars[0]);
                     if ((state & AutoHide) == 0)
                         WriteState(taskbars[0], state | AutoHide);
-                    else if (!applied)
+
+                    var visible = false;
+                    foreach (var taskbar in taskbars)
+                    {
+                        if (!IsWindowVisible(taskbar))
+                            continue;
+                        visible = true;
+                        ShowWindowAsync(taskbar, Hide);
+                    }
+                    if (!applied && !visible && (state & AutoHide) != 0)
                     {
                         applied = true;
                         ready.Set();
@@ -142,7 +151,7 @@ internal sealed class TaskbarReplacement : IDisposable
 
                 if (!applied && Stopwatch.GetTimestamp() >= deadline)
                     return;
-                stop.WaitOne(350);
+                stop.WaitOne(90);
             }
         }
         finally

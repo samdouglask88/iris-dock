@@ -14,7 +14,7 @@ Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íri
 
 O Íris começa a funcionar assim que abre e fica na área de notificação. Para ajustar tamanho, espaçamento, ampliação ou animações das janelas, abra **Opções do Íris** pela engrenagem do dock, pela área de notificação ou pelo menu **Janelas**. O botão **Salvar** aplica e guarda a configuração.
 
-O Íris usa a ocultação automática nativa para recolher as barras originais. A tecla Windows continua abrindo o Iniciar. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
+O Íris oculta as barras do Windows em todos os monitores enquanto a substituição está ativa. Clique no símbolo do Windows no dock ou pressione **Win** para abrir o painel do Íris, com busca de aplicativos e atalhos para rede, Bluetooth, som e tela. Por **Janelas → Restaurar as barras do Windows**, você pode devolver as barras durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 

@@ -7,6 +7,21 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Window.Resources>
+    <ControlTemplate x:Key="WindowsStartMark" TargetType="ContentControl">
+      <Viewbox Margin="3">
+        <Border Width="32" Height="32" CornerRadius="9" Background="#EB163041">
+          <Path Data="M0,0 H9 V9 H0 Z M11,0 H20 V9 H11 Z M0,11 H9 V20 H0 Z M11,11 H20 V20 H11 Z"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Path.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFB8F2FF" Offset="0" />
+                <GradientStop Color="#FF43B5F1" Offset="1" />
+              </LinearGradientBrush>
+            </Path.Fill>
+          </Path>
+        </Border>
+      </Viewbox>
+    </ControlTemplate>
     <Style x:Key="DockButton" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Cursor" Value="Hand" />
