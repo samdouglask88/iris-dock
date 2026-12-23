@@ -1,0 +1,25 @@
+Licenças do executável do Íris Dock
+
+Íris Dock
+O código do projeto é distribuído sob a licença MIT. O texto integral acompanha o repositório e é exibido na tela de aceite.
+
+Componentes incorporados
+O pacote portátil distribui o runtime .NET para Windows e o Windows Desktop Runtime, incluindo componentes do WPF. A Microsoft identifica a .NET Library License, a licença do Windows SDK e a MIT como aplicáveis a diferentes arquivos da distribuição do .NET para Windows. O pacote também inclui a biblioteca System.Management sob MIT e componentes de interoperabilidade do Windows SDK e do C#/WinRT.
+
+Termos e avisos oficiais
+.NET Library License
+https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
+
+Licença do Windows SDK
+https://learn.microsoft.com/en-us/legal/windows-sdk/license
+
+Informações de licença para o .NET no Windows
+https://github.com/dotnet/core/blob/main/license-information-windows.md
+
+System.Management
+https://www.nuget.org/packages/System.Management/10.0.0/License
+
+C#/WinRT
+https://github.com/microsoft/CsWinRT/blob/master/LICENSE
+
+Os avisos de terceiros que acompanham a compilação portátil são distribuídos no arquivo LICENCAS.txt da página da release.

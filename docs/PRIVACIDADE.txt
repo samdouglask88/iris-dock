@@ -1,0 +1,13 @@
+Aviso de privacidade do Íris Dock · revisão 1
+
+Dados no próprio PC
+O Íris grava em %LOCALAPPDATA%\IrisDock as preferências, a ordem do dock, os atalhos fixados, cópias de atalhos e o registro do aceite dos termos. Para ordenar os apps mais usados, ele guarda identificadores, contagens e horários de uso dos apps acionados pelo Íris. O registro de aceite guarda a revisão e a data.
+
+Informações usadas para exibir a interface
+O Íris consulta o Windows para encontrar apps, janelas e ícones e para exibir controles do sistema. Quando o efeito de vidro está ativado, ele lê temporariamente a área da tela atrás do painel para compor o fundo. A imagem do efeito fica em memória enquanto o painel estiver aberto.
+
+Envio de dados
+O código do Íris mantém essas informações no PC e não as envia a um servidor do projeto. O Windows e o runtime .NET podem lidar com diagnósticos de falha conforme suas próprias configurações e termos. Os links do Íris podem abrir sites externos no navegador, como o GitHub e as páginas da Microsoft.
+
+Como limpar os dados locais
+Feche o Íris e exclua a pasta %LOCALAPPDATA%\IrisDock para apagar esses registros e voltar aos padrões. Isso também remove os atalhos salvos pelo Íris e o registro local do aceite. Para limpar só a lista de apps mais usados, exclua app-usage.json com o Íris fechado.

@@ -1,0 +1,16 @@
+Termos de uso do Íris Dock · revisão 1
+
+Uso do Íris
+O Íris Dock é um aplicativo portátil para Windows. Seu código é disponibilizado sob a licença MIT. Estes termos acompanham o executável distribuído pelo projeto e incluem as licenças dos componentes que ele incorpora.
+
+O que o aplicativo faz
+O Íris organiza atalhos e janelas, oferece uma barra superior opcional e pode ocultar as barras do Windows enquanto estiver aberto. Esse comportamento é configurável. Para voltar às barras do Windows, use Janelas → Restaurar as barras do Windows ou feche o Íris.
+
+Componentes distribuídos
+O executável inclui componentes da Microsoft sujeitos à .NET Library License e à licença do Windows SDK. Os termos oficiais acessíveis na seção Licenças integram este aceite no que se aplica a esses componentes. Use-os como parte do aplicativo, preserve os avisos de licença e observe as condições de distribuição e as restrições previstas pelas licenças de cada componente. Se redistribuir o executável com esses componentes, cumpra também as obrigações das licenças aplicáveis aos redistribuidores.
+
+Garantias e direitos
+O Íris é disponibilizado no estado em que se encontra, nos termos da licença MIT e na medida permitida pela legislação aplicável. Os direitos obrigatórios do usuário, incluindo os decorrentes da legislação de defesa do consumidor quando aplicável, são preservados.
+
+Contato
+Para relatar erros ou solicitar informações sobre o projeto, use a área de Issues do repositório samdouglask88/iris-dock no GitHub.

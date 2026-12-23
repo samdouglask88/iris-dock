@@ -46,6 +46,8 @@ Enquanto a substituição está ativa, o Íris oculta as barras do Windows em to
 
 Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
+Na primeira abertura, consulte os [termos de uso](docs/TERMOS.txt), as [licenças do executável](docs/LICENCAS.txt) e o [aviso de privacidade](docs/PRIVACIDADE.txt). O Íris só inicia o dock depois do aceite.
+
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 
 ```powershell

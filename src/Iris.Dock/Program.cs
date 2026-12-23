@@ -20,8 +20,19 @@ internal static class Program
             return;
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        using var session = new DockSession();
-        app.Startup += (_, _) => session.Start();
-        app.Run();
+        DockSession? session = null;
+        app.Startup += (_, _) =>
+        {
+            if (!FirstRunAcceptance.HasCurrent() && new FirstRunWindow().ShowDialog() != true)
+            {
+                app.Shutdown();
+                return;
+            }
+
+            session = new DockSession();
+            session.Start();
+        };
+        try { app.Run(); }
+        finally { session?.Dispose(); }
     }
 }
