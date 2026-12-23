@@ -12,6 +12,7 @@ public partial class DockOptions : Window
 {
     private readonly Action<DockPreferences> _apply;
     private readonly DockPreferences _original;
+    private readonly bool _originalStartWithWindows;
     private readonly Func<DisplayMonitor, TopBarVisibility> _topBarState;
     private readonly List<MonitorChoice> _monitorChoices = [];
     private string[] _disconnected = [];
@@ -23,17 +24,18 @@ public partial class DockOptions : Window
         IReadOnlyList<DisplayMonitor> monitors, Func<DisplayMonitor, TopBarVisibility> topBarState)
     {
         _original = preferences with { DesignVersion = 1 };
+        _originalStartWithWindows = WindowsStartup.IsEnabled;
         _apply = apply;
         _topBarState = topBarState;
         InitializeComponent();
         LoadMonitorChoices(monitors);
         LoadPreviewIcons(icons);
-        LoadFields(preferences);
+        LoadFields(preferences, _originalStartWithWindows);
         if (icons.Count == 0)
             Loaded += async (_, _) => await LoadFallbackIcons();
     }
 
-    private void LoadFields(DockPreferences preferences)
+    private void LoadFields(DockPreferences preferences, bool startWithWindows)
     {
         _loading = true;
         IconSize.Value = preferences.IconSize;
@@ -44,6 +46,8 @@ public partial class DockOptions : Window
         GlassCorners.Value = preferences.GlassCorners;
         AnimateWindows.IsChecked = preferences.AnimateWindows;
         ReplaceTaskbar.IsChecked = preferences.ReplaceTaskbar;
+        StartWithWindows.IsChecked = startWithWindows;
+        StartupError.Visibility = Visibility.Collapsed;
         _followsPrimary = preferences.TopBarMonitors is null;
         _disconnected = (preferences.TopBarMonitors ?? []).Except(_monitorChoices.Select(choice => choice.Monitor.PreferenceId),
             StringComparer.OrdinalIgnoreCase).ToArray();
@@ -120,7 +124,8 @@ public partial class DockOptions : Window
             return;
 
         var draft = Draft();
-        DirtyState.Visibility = draft == _original ? Visibility.Collapsed : Visibility.Visible;
+        var startupChanged = (StartWithWindows.IsChecked == true) != _originalStartWithWindows;
+        DirtyState.Visibility = draft == _original && !startupChanged ? Visibility.Collapsed : Visibility.Visible;
         UpdateDockPreview(draft);
         UpdatePanelPreview(draft);
         UpdateMonitorHints();
@@ -233,12 +238,20 @@ public partial class DockOptions : Window
         PanelPreview.CornerRadius = new CornerRadius(draft.GlassCorners * .72);
     }
 
-    private void RestoreDefaults(object sender, RoutedEventArgs e) => LoadFields(new DockPreferences());
+    private void RestoreDefaults(object sender, RoutedEventArgs e) => LoadFields(new DockPreferences(), startWithWindows: false);
 
     private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
     private void Save(object sender, RoutedEventArgs e)
     {
+        var startWithWindows = StartWithWindows.IsChecked == true;
+        if (startWithWindows != _originalStartWithWindows && !WindowsStartup.TrySetEnabled(startWithWindows))
+        {
+            BehaviorTab.IsSelected = true;
+            StartupError.Visibility = Visibility.Visible;
+            return;
+        }
+
         _apply(Draft());
         Close();
     }

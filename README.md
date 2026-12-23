@@ -38,6 +38,8 @@ Por padrão, a barra fina e transparente aparece na tela principal. Em **Configu
 
 A engrenagem do dock abre os ajustes de tamanho, espaçamento e ampliação dos ícones. A aba **Painel** permite ligar o vidro e ajustar a intensidade da tinta e o arredondamento com prévia. Em **Comportamento**, você controla a substituição da barra do Windows e as animações de janelas.
 
+Em **Comportamento**, ative **Iniciar com o Windows** e salve para abrir o Íris automaticamente ao entrar na sua conta.
+
 ![Aba Painel com prévia e ajustes do vidro](docs/media/configuracoes-painel.png)
 
 Enquanto a substituição está ativa, o Íris oculta as barras do Windows em todos os monitores. Use **Janelas → Restaurar as barras do Windows** para trazê-las de volta durante a sessão. Fechar o Íris restaura a configuração anterior, inclusive se o processo principal for encerrado abruptamente.

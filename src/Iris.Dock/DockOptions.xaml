@@ -401,11 +401,23 @@
           </StackPanel>
         </TabItem>
 
-        <TabItem Header="Comportamento" Tag="&#xE9D9;" Style="{StaticResource NavItem}">
+        <TabItem x:Name="BehaviorTab" Header="Comportamento" Tag="&#xE9D9;" Style="{StaticResource NavItem}">
           <StackPanel>
             <TextBlock Text="Comportamento" Style="{StaticResource SectionTitle}" />
             <Border Style="{StaticResource SectionCard}">
               <StackPanel>
+                <CheckBox x:Name="StartWithWindows" Style="{StaticResource SettingSwitch}" Checked="ToggleChanged"
+                          Unchecked="ToggleChanged" AutomationProperties.Name="Iniciar com o Windows">
+                  <StackPanel>
+                    <TextBlock Text="Iniciar com o Windows" FontWeight="SemiBold" />
+                    <TextBlock Text="Abre o Íris automaticamente ao entrar na sua conta." Foreground="{StaticResource Muted}"
+                               TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" />
+                  </StackPanel>
+                </CheckBox>
+                <TextBlock x:Name="StartupError" Text="O Íris não conseguiu atualizar a inicialização do Windows. Tente salvar novamente."
+                           Margin="0,6,0,0" Foreground="#FFFFBCB2" TextWrapping="Wrap" Visibility="Collapsed"
+                           AutomationProperties.LiveSetting="Polite" />
+                <Border Height="1" Background="{StaticResource Line}" Margin="0,8" />
                 <CheckBox x:Name="AnimateWindows" Style="{StaticResource SettingSwitch}" Checked="ToggleChanged"
                           Unchecked="ToggleChanged" AutomationProperties.Name="Animar janelas">
                   <StackPanel>
