@@ -138,8 +138,8 @@ internal sealed class DockSession : IDisposable
 
     public void RecordUse(InstalledApp app) => _usage.Record("shell:" + app.Id);
 
-    public void TogglePin(DockPin pin, IEnumerable<string> visible) =>
-        SetLayout(_layout.Toggle(pin, visible.Concat(VisibleAppIds())));
+    internal void SetPinned(DockPin pin, bool pinned) =>
+        SetLayout(pinned ? _layout.Pin(pin, VisibleAppIds()) : _layout.Unpin(pin.Id));
 
     public void MoveApp(string source, string anchor, bool after, IEnumerable<string> visible) =>
         SetLayout(_layout.Move(source, anchor, after, visible.Concat(VisibleAppIds())));
@@ -245,7 +245,7 @@ internal sealed class DockSession : IDisposable
             Environment.TickCount64 - _launcherClosedAt < 220)
             return;
 
-        var showApps = topAnchor is null or { Section: LauncherSection.Apps };
+        var showApps = topAnchor is null or { Section: LauncherSection.Search };
         var launcher = new AppLauncher(dock, showApps ? LauncherEntries(dock) : [],
             showApps ? InstalledApps.ReadAsync() : null, _usage, Preferences, topAnchor);
         _launcher = launcher;
@@ -417,7 +417,8 @@ internal sealed class DockSession : IDisposable
 
         var visibleApps = snapshot.Windows.Where(window => !DesktopWindows.IsMinimized(window.Handle))
             .GroupBy(window => DisplayMonitor.HandleForWindow(window.Handle))
-            .ToDictionary(monitor => monitor.Key, monitor => monitor.First());
+            .ToDictionary(monitor => monitor.Key,
+                monitor => monitor.FirstOrDefault(window => window.Handle == ActiveWindow) ?? monitor.First());
         foreach (var monitor in enabled)
         {
             if (!_topBars.TryGetValue(monitor.Device, out var bar))
@@ -431,7 +432,7 @@ internal sealed class DockSession : IDisposable
             var title = app is null ? "Área de trabalho" :
                 _defaults.FirstOrDefault(pin => pin.Matches(app))?.Name ?? app.Title;
             var wasVisible = bar.IsVisible;
-            bar.UpdateMonitor(monitor, title, fullScreen);
+            bar.UpdateMonitor(monitor, app, title, fullScreen);
             visibilityChanged |= wasVisible != bar.IsVisible;
         }
         if (visibilityChanged)

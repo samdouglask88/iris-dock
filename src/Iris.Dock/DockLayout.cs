@@ -90,13 +90,9 @@ internal sealed record DockLayout(DockPin[] Pins, string[] Order)
         return new DockLayout(ids.Select(id => new DockPin(id)).ToArray(), ids);
     }
 
-    public DockLayout Toggle(DockPin pin, IEnumerable<string> visible)
-    {
-        var pins = Pins.Any(item => Keys.Equals(item.Id, pin.Id))
-            ? Pins.Where(item => !Keys.Equals(item.Id, pin.Id)).ToArray()
-            : [.. Pins, pin];
-        return new DockLayout(pins, ExtendOrder(visible.Append(pin.Id)).ToArray());
-    }
+    public DockLayout Unpin(string id) => Pins.Any(item => Keys.Equals(item.Id, id))
+        ? this with { Pins = Pins.Where(item => !Keys.Equals(item.Id, id)).ToArray() }
+        : this;
 
     public DockLayout Pin(DockPin pin, IEnumerable<string> visible) => Pins.Any(item => Keys.Equals(item.Id, pin.Id))
         ? this : new DockLayout([.. Pins, pin], ExtendOrder(visible.Append(pin.Id)).ToArray());

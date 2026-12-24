@@ -340,12 +340,21 @@ public partial class DockWindow : Window
         }), handledEventsToo: true);
         button.MouseLeave += (_, _) => ToolTipService.SetIsEnabled(button, true);
         button.Click += async (_, _) => await OnButtonClick(visual);
+        button.PreviewMouseRightButtonUp += (_, e) =>
+        {
+            if (_dragSource is not null)
+                return;
+            e.Handled = true;
+            OpenButtonMenu();
+        };
         button.ContextMenuOpening += (_, e) =>
         {
             e.Handled = true;
-            OpenMenu(visual, MatchingWindows(visual, _session.Capture()), includeCommands: true);
+            if (_dragSource is null)
+                OpenButtonMenu();
         };
         button.ContextMenu = new ContextMenu();
+        void OpenButtonMenu() => OpenMenu(visual, MatchingWindows(visual, _session.Capture()), includeCommands: true);
         Surface.Children.Add(button);
         if (control == DockControl.App)
         {
@@ -635,7 +644,7 @@ public partial class DockWindow : Window
             {
                 menu.Items.Add(new Separator());
                 var toggle = new MenuItem { Header = pinned ? "Desafixar do dock" : "Fixar no dock" };
-                toggle.Click += (_, _) => _session.TogglePin(pin, VisibleAppIds);
+                toggle.Click += (_, _) => _session.SetPinned(pin, !pinned);
                 menu.Items.Add(toggle);
             }
         }
@@ -659,7 +668,7 @@ public partial class DockWindow : Window
                             await LaunchAsync(pinnedApp);
                     };
                     var unpin = new MenuItem { Header = "Desafixar do dock" };
-                    unpin.Click += (_, _) => _session.TogglePin(new DockPin(pinnedApp.Id), VisibleAppIds);
+                    unpin.Click += (_, _) => _session.SetPinned(new DockPin(pinnedApp.Id), false);
                     appItem.Items.Add(open);
                     appItem.Items.Add(unpin);
                     extra.Items.Add(appItem);
@@ -786,7 +795,7 @@ public partial class DockWindow : Window
             .ToDictionary(pair => pair.id, pair => pair.index, DockLayout.Keys);
         int Rank(AppSlot slot) => ranks.GetValueOrDefault(slot.Id, int.MaxValue);
         var logicalWidth = _monitor.WorkArea.Width / VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var capacity = Math.Max(1, (int)((logicalWidth - HoverReserve - 42) / Pitch) - 3);
+        var capacity = Math.Max(1, (int)((logicalWidth - HoverReserve - 2 * PlatePadding - 3 * GroupGap) / Pitch) - 3);
         var desired = applications.OrderByDescending(slot => slot.Pin is not null).ThenBy(Rank)
             .Take(capacity).OrderBy(Rank).ToArray();
         var existing = _buttons.Where(button => button.Control == DockControl.App).ToArray();
@@ -897,8 +906,12 @@ public partial class DockWindow : Window
         }
         if (targetDock is not null)
             targetDock.ShowDropMarker(targetDock.DropTarget(targetDock.Surface.PointFromScreen(screen), source));
+        Cursor = IsUnpinDrop(source, point, targetDock) ? Cursors.Arrow : Cursors.SizeWE;
         e.Handled = true;
     }
+
+    private static bool IsUnpinDrop(DockButton source, Point point, DockWindow? targetDock) =>
+        source.App is not null && targetDock is null && point.Y <= 18;
 
     private bool WithinPressThreshold(Point point) =>
         Math.Abs(point.X - _dragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance &&
@@ -922,6 +935,10 @@ public partial class DockWindow : Window
         {
             _session.MoveApp(source.Id, drop.Button.Id, drop.After, targetDock!.VisibleAppIds);
             targetDock.AnimateDrop([source.Id], screen, preview);
+        }
+        else if (wasDragging && IsUnpinDrop(source, point, targetDock))
+        {
+            _session.SetPinned(new DockPin(source.Id), false);
         }
         if (_positionPending)
             PositionDock();
@@ -1254,7 +1271,7 @@ public partial class DockWindow : Window
     }
 
     private bool HasDividerBefore(int index) =>
-        index > 0 && (_buttons[index].IsSwitcher ||
+        index > 0 && (_buttons[index].Control is DockControl.Windows or DockControl.Options ||
             (_buttons[index - 1].Control == DockControl.Start && _buttons[index].Control == DockControl.App));
 
     private bool DrawFrame(double fraction)
@@ -1294,6 +1311,11 @@ public partial class DockWindow : Window
             var baseLeft = BaseLeft(index);
             Canvas.SetLeft(button.Button, baseLeft);
             button.Shift.X = shift + extra / 2;
+            if (button.Control == DockControl.Options)
+            {
+                Canvas.SetLeft(OptionsDivider, baseLeft + shift - (_session.Preferences.Spacing + GroupGap) / 2);
+                Canvas.SetTop(OptionsDivider, 54 + (button.Button.Height - OptionsDivider.Height) / 2);
+            }
             button.Scale.ScaleX = button.Scale.ScaleY = 1 + magnification * button.Weight;
             button.Lift.Y = -7 * magnification * button.Weight;
             shift += extra;

@@ -14,7 +14,7 @@ internal sealed record LauncherEntry(string Id, string Name, string Section, Fun
     ImageSource? Icon = null, Lazy<Task<ImageSource?>>? ShellIcon = null,
     string? RegisteredId = null, string? Executable = null, DockPin? Pin = null);
 
-internal enum LauncherSection { Apps, Network, Audio, Controls }
+internal enum LauncherSection { Apps, Search, Network, Audio, Controls }
 
 internal sealed record TopBarAnchor(TopBarWindow Bar, FrameworkElement Button, LauncherSection Section);
 
@@ -26,12 +26,15 @@ public partial class AppLauncher : Window
     private readonly DockPreferences _design;
     private readonly TopBarAnchor? _topAnchor;
     private LauncherSection Section => _topAnchor?.Section ?? LauncherSection.Apps;
+    private bool ShowsApps => Section is LauncherSection.Apps or LauncherSection.Search;
+    private bool SearchExpanded => Section == LauncherSection.Search && Query.Text.Trim().Length > 0;
     private Rect _panelBounds = Rect.Empty;
     private LauncherEntry[] _installed = [];
     private LauncherEntry[] _entries;
     private readonly ObservableCollection<LauncherEntry> _results = [];
     private bool _closed;
     private bool _opening;
+    private bool _confirmingPowerAction;
     private LauncherEntry? _pressedResult;
     private Point _pressPosition;
     private bool _draggingResult;
@@ -52,8 +55,9 @@ public partial class AppLauncher : Window
         InitializeComponent();
         ConfigureSection();
         InitializeGlass();
-        InitializeSystemControls();
-        if (Section == LauncherSection.Apps)
+        if (Section != LauncherSection.Search)
+            InitializeSystemControls();
+        if (ShowsApps)
         {
             Results.ItemsSource = _results;
             UpdateResults();
@@ -69,7 +73,7 @@ public partial class AppLauncher : Window
             PositionNearDock();
             if (Section == LauncherSection.Audio)
                 OutputToggle.Focus();
-            else if (Section == LauncherSection.Apps)
+            else if (ShowsApps)
                 Query.Focus();
             else
                 ControlScroll.Focus();
@@ -96,7 +100,7 @@ public partial class AppLauncher : Window
         };
         Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            if (!_closed && !IsActive && !_changingRadio && !_draggingResult)
+            if (!_closed && !IsActive && !_changingRadio && !_draggingResult && !_confirmingPowerAction)
                 Close();
         });
         Closed += (_, _) => _closed = true;
@@ -107,6 +111,17 @@ public partial class AppLauncher : Window
     {
         if (Section == LauncherSection.Apps)
             return;
+        if (Section == LauncherSection.Search)
+        {
+            Title = "Buscar aplicativos";
+            AppsHeading.Visibility = ControlCard.Visibility = Visibility.Collapsed;
+            AppsWidth.Width = new GridLength(1, GridUnitType.Star);
+            SeparatorWidth.Width = ControlsWidth.Width = new GridLength(0);
+            LauncherContent.Margin = new Thickness(9);
+            MinWidth = 200;
+            MinHeight = 58;
+            return;
+        }
         AppsColumn.Visibility = Visibility.Collapsed;
         AppsWidth.Width = SeparatorWidth.Width = new GridLength(0);
         MinWidth = 240;
@@ -128,9 +143,8 @@ public partial class AppLauncher : Window
             {
                 Source = _topAnchor!.Button,
             });
-        RadioSettings.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
         VolumeCard.Visibility = network ? Visibility.Collapsed : Visibility.Visible;
-        BrightnessCard.Visibility = IrisOptions.Visibility = Section == LauncherSection.Controls
+        BrightnessCard.Visibility = IrisOptions.Visibility = PowerControls.Visibility = Section == LauncherSection.Controls
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -141,13 +155,20 @@ public partial class AppLauncher : Window
             return;
         var (anchor, work) = _topAnchor is { } topBar ? topBar.Bar.PopupPlacement(topBar.Button) : _dock.LauncherPlacement();
         var dpi = VisualTreeHelper.GetDpi(this);
-        Width = Math.Clamp((work.Width - 20) / dpi.DpiScaleX, MinWidth, Section == LauncherSection.Apps ? 624 : 304);
+        var maxWidth = Section switch
+        {
+            LauncherSection.Apps => 624,
+            LauncherSection.Search => 400,
+            _ => 304,
+        };
+        Width = Math.Clamp((work.Width - 20) / dpi.DpiScaleX, MinWidth, maxWidth);
         var room = _topAnchor is null ? anchor.Y - work.Top : work.Bottom - anchor.Y;
         var maxHeight = Section switch
         {
+            LauncherSection.Search => SearchExpanded ? 258 : 58,
             LauncherSection.Network => 190,
             LauncherSection.Audio => 292,
-            LauncherSection.Controls => 346,
+            LauncherSection.Controls => 440,
             _ => 400,
         };
         Height = Math.Clamp((room - 24) / dpi.DpiScaleY, MinHeight, maxHeight);
@@ -163,15 +184,25 @@ public partial class AppLauncher : Window
     private void OnQueryChanged(object sender, TextChangedEventArgs e)
     {
         if (Results is not null)
+        {
             UpdateResults();
+            if (Section == LauncherSection.Search)
+                PositionNearDock();
+        }
     }
 
     private void UpdateResults()
     {
         var query = Query.Text.Trim();
         Placeholder.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var searchOnly = Section == LauncherSection.Search;
+        if (searchOnly)
+        {
+            Results.Visibility = SearchExpanded ? Visibility.Visible : Visibility.Collapsed;
+            SearchRow.Margin = SearchExpanded ? new Thickness(0, 0, 0, 8) : new Thickness(0);
+        }
         var comparer = CultureInfo.CurrentCulture.CompareInfo;
-        var frequent = query.Length == 0 ? _entries
+        var frequent = !searchOnly && query.Length == 0 ? _entries
             .Select(app => (App: app, Rank: Rank(app)))
             .Where(item => item.Rank.Count > 0)
             .OrderByDescending(item => item.Rank.Count)
@@ -179,14 +210,14 @@ public partial class AppLauncher : Window
             .DistinctBy(item => item.App.Name, StringComparer.CurrentCultureIgnoreCase)
             .Take(5).Select(item => item.App with { Section = "Frequente" }).ToArray() : [];
         UsageHeading.Visibility = frequent.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var matches = frequent.Concat(_entries)
+        var matches = (searchOnly && query.Length == 0 ? Enumerable.Empty<LauncherEntry>() : frequent.Concat(_entries))
             .DistinctBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
             .Where(app => query.Length == 0 ||
                 comparer.IndexOf(app.Name, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
         _results.Clear();
         foreach (var app in matches)
-            _results.Add(app);
-        Empty.Visibility = _results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _results.Add(searchOnly ? app with { Section = "" } : app);
+        Empty.Visibility = _results.Count == 0 && (!searchOnly || SearchExpanded) ? Visibility.Visible : Visibility.Collapsed;
         Results.SelectedIndex = _results.Count > 0 ? 0 : -1;
     }
 
@@ -325,6 +356,46 @@ public partial class AppLauncher : Window
     }
 
     private void OnIrisOptions(object sender, RoutedEventArgs e) => _dock.OpenOptions();
+
+    private void OnPowerAction(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !Enum.TryParse<SystemPowerAction>(tag, out var action))
+            return;
+
+        var confirmation = action switch
+        {
+            SystemPowerAction.Sleep => ("Suspender o Windows agora?", "Suspender"),
+            SystemPowerAction.Restart => ("Reiniciar o Windows agora? Salve seu trabalho antes de continuar.", "Reiniciar"),
+            SystemPowerAction.ShutDown => ("Desligar o Windows agora? Salve seu trabalho antes de continuar.", "Desligar"),
+            _ => (string.Empty, string.Empty),
+        };
+        if (confirmation.Item1.Length != 0)
+        {
+            _confirmingPowerAction = true;
+            try
+            {
+                if (MessageBox.Show(this, confirmation.Item1, confirmation.Item2,
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return;
+            }
+            finally
+            {
+                _confirmingPowerAction = false;
+            }
+        }
+
+        try
+        {
+            SystemPower.Run(action);
+            if (!_closed)
+                Close();
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, $"Não foi possível {SystemPower.Label(action)}.\n\n{exception.Message}",
+                "Íris Dock", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private async Task OpenSelected()
     {

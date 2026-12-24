@@ -13,6 +13,7 @@ Dock flutuante e barra superior opcional para Windows, feitos em C# e WPF.
 Abra o painel pelo **símbolo do Windows no dock**, pela **tecla Win** enquanto o Íris substitui a barra do Windows, ou pelo **ícone do Íris na barra superior**. A cada abertura, o painel desfoca a área atrás dele e aproveita a cor do fundo. O GIF alterna duas capturas reais do painel. [Imagem pelo dock](docs/media/painel-dock.png) · [Imagem pelo topo](docs/media/painel-barra-superior.png)
 
 O painel reúne busca de aplicativos, apps mais usados e controles do sistema. Clique em **Volume** para trocar a saída de áudio. A disponibilidade do brilho, do Wi-Fi e do Bluetooth depende do hardware reconhecido pelo Windows.
+Em **Energia**, use **Bloquear**, **Suspender**, **Reiniciar** ou **Desligar**. O Íris pede confirmação antes de suspender, reiniciar ou desligar.
 
 ## Dock nativo
 
@@ -48,12 +49,20 @@ Enquanto a substituição está ativa, o Íris oculta as barras do Windows em to
 
 Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
+O pacote `IrisDock-0.1.5-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
+
 Na primeira abertura, consulte os [termos de uso](docs/TERMOS.txt), as [licenças do executável](docs/LICENCAS.txt) e o [aviso de privacidade](docs/PRIVACIDADE.txt). O Íris só inicia o dock depois do aceite.
 
 Para executar a partir do código-fonte, use o SDK do .NET 10 no Windows.
 
 ```powershell
 dotnet run --project src/Iris.Dock/Iris.Dock.csproj
+```
+
+Para gerar o executável e o pacote de instalação:
+
+```powershell
+./scripts/Package-IrisDock.ps1
 ```
 
 ## Demo web

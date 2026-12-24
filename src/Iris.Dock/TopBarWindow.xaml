@@ -57,17 +57,16 @@
       </Grid.ColumnDefinitions>
       <Border Grid.ColumnSpan="3" CornerRadius="7" Background="#63101C27" IsHitTestVisible="False" />
       <Border Grid.Column="4" CornerRadius="7" Background="#63101C27" IsHitTestVisible="False" />
-      <Button x:Name="IrisButton" Style="{StaticResource BarButton}" Click="OnApps" ToolTip="Aplicativos do Íris"
-              AutomationProperties.Name="Aplicativos do Íris">
-        <StackPanel Orientation="Horizontal">
-          <Image x:Name="IrisGlyph" Source="Assets/iris-mark.png" Width="16" Height="16"
-                 VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
-          <TextBlock Text="Íris" FontWeight="SemiBold" Margin="5,0,0,0" />
-        </StackPanel>
-      </Button>
+      <Image Source="Assets/iris-mark.png" Width="16" Height="16" Margin="7,0,5,0"
+             VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
+             IsHitTestVisible="False" AutomationProperties.Name="Íris" />
       <Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="#827390A0" Margin="4,4,4,4" Padding="8,0,5,0">
-        <TextBlock x:Name="ForegroundApp" Text="Área de trabalho" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                   VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        <DockPanel>
+          <Image x:Name="ForegroundIcon" Width="14" Height="14" Margin="0,0,5,0"
+                 VerticalAlignment="Center" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality" />
+          <TextBlock x:Name="ForegroundApp" Text="Área de trabalho" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        </DockPanel>
       </Border>
       <StackPanel Grid.Column="2" Orientation="Horizontal">
         <Button x:Name="WindowsButton" Style="{StaticResource BarButton}" Click="OnWindows"
@@ -77,7 +76,7 @@
             <TextBlock x:Name="WindowsLabel" Text="Janelas" Margin="6,0,0,0" />
           </StackPanel>
         </Button>
-        <Button x:Name="SearchButton" Style="{StaticResource BarButton}" Click="OnApps"
+        <Button x:Name="SearchButton" Style="{StaticResource BarButton}" Click="OnSearch"
                 ToolTip="Buscar aplicativos" AutomationProperties.Name="Buscar aplicativos">
           <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="SearchGlyph" Text="&#xE721;" Style="{StaticResource BarGlyph}" />

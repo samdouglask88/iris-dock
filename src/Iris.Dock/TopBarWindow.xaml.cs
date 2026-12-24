@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Iris.Dock;
@@ -28,6 +29,15 @@ public partial class TopBarWindow : Window
     private long _clockDismissedAt = long.MinValue / 2;
     private bool _closed;
     private long _retryReservationAt;
+    private nint _foregroundHandle;
+    private string? _foregroundWindowTitle;
+    private string? _browserProfile;
+    private string? _browserOrigin;
+    private BitmapSource? _siteIcon;
+    private ImageSource? _windowIcon;
+    private bool _showSiteIcon;
+    private bool _readingSiteIcon;
+    private long _nextSiteRead;
     internal bool SuppressedByFullScreen { get; private set; }
 
     internal TopBarWindow(DockSession session, DockWindow dock, DisplayMonitor monitor)
@@ -37,7 +47,6 @@ public partial class TopBarWindow : Window
         _monitor = monitor;
         InitializeComponent();
         Height = BarHeight;
-        AddHoverMotion(IrisButton, IrisGlyph);
         AddHoverMotion(WindowsButton, WindowsGlyph);
         AddHoverMotion(SearchButton, SearchGlyph);
         AddHoverMotion(NetworkButton, NetworkGlyph);
@@ -56,12 +65,11 @@ public partial class TopBarWindow : Window
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshReservation);
     }
 
-    internal void UpdateMonitor(DisplayMonitor monitor, string title, bool fullScreen)
+    internal void UpdateMonitor(DisplayMonitor monitor, DesktopWindow? app, string title, bool fullScreen)
     {
         var moved = _monitor.Bounds != monitor.Bounds || _monitor.Handle != monitor.Handle;
         _monitor = monitor;
         SuppressedByFullScreen = fullScreen;
-        ForegroundApp.Text = title;
         if (moved && _reservation is not null)
             RefreshReservation();
 
@@ -75,6 +83,7 @@ public partial class TopBarWindow : Window
             return;
         }
 
+        UpdateForeground(app, title);
         if (IsVisible)
         {
             PositionBar();
@@ -91,6 +100,72 @@ public partial class TopBarWindow : Window
             {
                 FillBehavior = FillBehavior.Stop,
             });
+    }
+
+    private void UpdateForeground(DesktopWindow? app, string title)
+    {
+        var handle = app?.Handle ?? 0;
+        if (handle != _foregroundHandle)
+        {
+            _foregroundHandle = handle;
+            _browserProfile = app is null ? null : BrowserTabIcon.ProfileRoot(app);
+            _browserOrigin = null;
+            _siteIcon = null;
+            _windowIcon = null;
+            _showSiteIcon = false;
+            if (app is not null)
+                _ = LoadWindowIcon(app);
+        }
+        if (_foregroundWindowTitle != app?.Title)
+        {
+            _foregroundWindowTitle = app?.Title;
+            _nextSiteRead = 0;
+            _showSiteIcon = false;
+        }
+        ForegroundApp.Text = _browserProfile is null ? title : app!.Title;
+        ShowForegroundIcon();
+        if (_browserProfile is { } profile && !_readingSiteIcon && Environment.TickCount64 >= _nextSiteRead)
+            _ = LoadSiteIcon(handle, _foregroundWindowTitle, profile);
+    }
+
+    private async Task LoadWindowIcon(DesktopWindow app)
+    {
+        var icon = _dock.LauncherIcon(_session.IdForWindow(app)) ?? await ShellIcons.LoadAsync(null, app);
+        if (!_closed && _foregroundHandle == app.Handle)
+        {
+            _windowIcon = icon;
+            ShowForegroundIcon();
+        }
+    }
+
+    private async Task LoadSiteIcon(nint handle, string? title, string profile)
+    {
+        _readingSiteIcon = true;
+        _nextSiteRead = Environment.TickCount64 + 2200;
+        try
+        {
+            var origin = _browserOrigin;
+            var icon = _siteIcon;
+            var result = await Task.Run(() => BrowserTabIcon.Read(handle, profile, origin, icon));
+            if (!_closed && _foregroundHandle == handle && _foregroundWindowTitle == title)
+            {
+                _browserOrigin = result.Origin;
+                _siteIcon = result.Icon;
+                _showSiteIcon = true;
+                ShowForegroundIcon();
+            }
+        }
+        finally { _readingSiteIcon = false; }
+    }
+
+    private void ShowForegroundIcon()
+    {
+        var siteIcon = _showSiteIcon ? _siteIcon : null;
+        ForegroundIcon.Source = siteIcon ?? _windowIcon;
+        ForegroundIcon.Visibility = ForegroundIcon.Source is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(ForegroundIcon,
+            siteIcon is not null && Uri.TryCreate(_browserOrigin, UriKind.Absolute, out var site)
+                ? $"Ícone de {site.Host}" : "Ícone do aplicativo");
     }
 
     private void AddHoverMotion(ButtonBase button, FrameworkElement glyph, double intensity = 1)
@@ -178,8 +253,8 @@ public partial class TopBarWindow : Window
     internal (Point Anchor, Rect WorkArea) PopupPlacement(FrameworkElement button) =>
         (button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight)), _monitor.WorkArea);
 
-    private void OnApps(object sender, RoutedEventArgs e) =>
-        _session.ToggleLauncher(_dock, new TopBarAnchor(this, (FrameworkElement)sender, LauncherSection.Apps));
+    private void OnSearch(object sender, RoutedEventArgs e) =>
+        _session.ToggleLauncher(_dock, new TopBarAnchor(this, SearchButton, LauncherSection.Search));
 
     private void OnControls(object sender, RoutedEventArgs e) =>
         _session.ToggleLauncher(_dock, new TopBarAnchor(this, (FrameworkElement)sender,

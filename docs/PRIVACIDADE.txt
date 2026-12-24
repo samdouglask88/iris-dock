@@ -5,6 +5,7 @@ O Íris grava em %LOCALAPPDATA%\IrisDock as preferências, a ordem do dock, os a
 
 Informações usadas para exibir a interface
 O Íris consulta o Windows para encontrar apps, janelas e ícones e para exibir controles do sistema. Quando o efeito de vidro está ativado, ele lê temporariamente a área da tela atrás do painel para compor o fundo. A imagem do efeito fica em memória enquanto o painel estiver aberto.
+Para exibir o ícone de um site na barra superior, o Íris identifica o endereço da aba pela interface de acessibilidade de navegadores compatíveis e consulta o cache de ícones do navegador. O endereço e o ícone são usados em memória. A consulta não acessa contas nem envia solicitações ao site.
 
 Envio de dados
 O código do Íris mantém essas informações no PC e não as envia a um servidor do projeto. O Windows e o runtime .NET podem lidar com diagnósticos de falha conforme suas próprias configurações e termos. Os links do Íris podem abrir sites externos no navegador, como o GitHub e as páginas da Microsoft.

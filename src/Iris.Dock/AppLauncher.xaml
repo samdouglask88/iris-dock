@@ -181,11 +181,11 @@
           </RadialGradientBrush>
         </Border.Background>
       </Border>
-    <Grid Margin="16">
+    <Grid x:Name="LauncherContent" Margin="16">
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="AppsWidth" Width="1.55*" />
         <ColumnDefinition x:Name="SeparatorWidth" Width="14" />
-        <ColumnDefinition Width="*" />
+        <ColumnDefinition x:Name="ControlsWidth" Width="*" />
       </Grid.ColumnDefinitions>
       <Grid x:Name="AppsColumn">
       <Grid.RowDefinitions>
@@ -194,8 +194,8 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
-      <TextBlock Text="Aplicativos" Foreground="#FFF0F6F7" FontWeight="SemiBold" FontSize="18" Margin="2,0,0,10" />
-      <Grid Grid.Row="1" Margin="0,0,0,8">
+      <TextBlock x:Name="AppsHeading" Text="Aplicativos" Foreground="#FFF0F6F7" FontWeight="SemiBold" FontSize="18" Margin="2,0,0,10" />
+      <Grid x:Name="SearchRow" Grid.Row="1" Margin="0,0,0,8">
         <TextBox x:Name="Query" AutomationProperties.Name="Buscar aplicativos" MinHeight="38" Padding="10,0"
                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                  VerticalContentAlignment="Center" Foreground="#FFF0F6F7" Background="#9E202C37"
@@ -277,9 +277,9 @@
                        Margin="4,2,4,8" TextWrapping="Wrap" />
             <TextBlock x:Name="NetworkStatus" Style="{StaticResource Reading}" FontSize="13" TextWrapping="Wrap"
                        Margin="4,0,4,6" Visibility="Collapsed" />
-            <StackPanel x:Name="RadioSettings">
+            <StackPanel x:Name="RadioSettings" Visibility="Collapsed">
             <UniformGrid Rows="1">
-              <ToggleButton x:Name="WifiToggle" Style="{StaticResource QuickSetting}" IsEnabled="False"
+              <ToggleButton x:Name="WifiToggle" Style="{StaticResource QuickSetting}" IsEnabled="False" Visibility="Collapsed"
                             Click="OnRadioClick" AutomationProperties.Name="Wi-Fi">
                 <StackPanel>
                   <TextBlock Style="{StaticResource SettingGlyph}" Text="&#xE701;" />
@@ -364,6 +364,20 @@
               </StackPanel>
             </Border>
             <Button x:Name="IrisOptions" Style="{StaticResource QuickSetting}" Click="OnIrisOptions" Content="Opções do Íris" />
+            <StackPanel x:Name="PowerControls" Margin="0,8,0,0">
+              <TextBlock Text="Energia" Foreground="#FFF0FAFD" FontSize="12" FontWeight="SemiBold"
+                         Margin="4,0,4,3" />
+              <UniformGrid Columns="2">
+                <Button Style="{StaticResource QuickSetting}" Click="OnPowerAction" Tag="Lock"
+                        Content="Bloquear" AutomationProperties.Name="Bloquear o Windows" />
+                <Button Style="{StaticResource QuickSetting}" Click="OnPowerAction" Tag="Sleep"
+                        Content="Suspender" AutomationProperties.Name="Suspender o Windows" />
+                <Button Style="{StaticResource QuickSetting}" Click="OnPowerAction" Tag="Restart"
+                        Content="Reiniciar" AutomationProperties.Name="Reiniciar o Windows" />
+                <Button Style="{StaticResource QuickSetting}" Click="OnPowerAction" Tag="ShutDown"
+                        Content="Desligar" AutomationProperties.Name="Desligar o Windows" />
+              </UniformGrid>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Border>

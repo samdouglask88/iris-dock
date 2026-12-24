@@ -153,7 +153,11 @@ public partial class AppLauncher
 
     private void ShowRadios()
     {
+        WifiToggle.Visibility = _radios.Any(radio => radio.Kind == RadioKind.WiFi &&
+            radio.State is RadioState.On or RadioState.Off) ? Visibility.Visible : Visibility.Collapsed;
         BluetoothToggle.Visibility = Section != LauncherSection.Network && _radios.Any(radio => radio.Kind == RadioKind.Bluetooth)
+            ? Visibility.Visible : Visibility.Collapsed;
+        RadioSettings.Visibility = WifiToggle.Visibility == Visibility.Visible || BluetoothToggle.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
         ShowRadio(WifiToggle, WifiReading, RadioKind.WiFi);
         ShowRadio(BluetoothToggle, BluetoothReading, RadioKind.Bluetooth);

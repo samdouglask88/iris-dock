@@ -9,7 +9,7 @@ public partial class AppLauncher
 {
     private const int BackdropPadding = 38;
     private const int BackdropSampleWidth = 152;
-    private bool GlassActive => _design.GlassEnabled && !SystemParameters.HighContrast;
+    private bool GlassActive => _design.GlassEnabled && !SystemParameters.HighContrast && Section != LauncherSection.Search;
 
     private void InitializeGlass()
     {
