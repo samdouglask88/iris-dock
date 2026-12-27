@@ -40,7 +40,7 @@ internal sealed class DockSession : IDisposable
             {
                 if (!_disposed)
                     ForWindow(handle)?.OnSystemTransition(handle, minimize);
-            }), handle => ActiveWindow = handle);
+            }), handle => { ActiveWindow = handle; QueueTopBarRefresh(); });
         _windowsKey = new WindowsKeyTap(Application.Current.Dispatcher, () => _ownsTaskbars, OnWindowsKey);
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Opções do Íris", null, (_, _) => ShowOptions());
@@ -357,6 +357,7 @@ internal sealed class DockSession : IDisposable
                 _launcher.Close();
             dock.CloseForSession();
         }
+        var snapshot = Capture();
         foreach (var monitor in monitors)
         {
             if (_docks.TryGetValue(monitor.Device, out var dock))
@@ -367,16 +368,15 @@ internal sealed class DockSession : IDisposable
 
             dock = new DockWindow(this, monitor);
             _docks.Add(monitor.Device, dock);
-            dock.Show();
+            if (!FullScreenPolicy.ShouldSuppress(snapshot,monitor)) dock.Show();
             if (_ownsTaskbars)
                 dock.ReserveForReplacement();
         }
 
-        var snapshot = Capture();
         SyncTopBars(monitors, snapshot);
         foreach (var dock in _docks.Values)
         {
-            var fullscreen = DesktopWindows.IsFullScreen(snapshot.Foreground, dock.Monitor.Bounds);
+            var fullscreen = FullScreenPolicy.ShouldSuppress(snapshot, dock.Monitor);
             dock.SetGameSuppressed(fullscreen);
             dock.RefreshIndicators(snapshot);
         }
@@ -397,7 +397,12 @@ internal sealed class DockSession : IDisposable
         {
             _topBarRefreshQueued = false;
             if (!_disposed)
-                SyncTopBars(DisplayMonitor.All(), Capture());
+            {
+                var snapshot=Capture();
+                SyncTopBars(DisplayMonitor.All(), snapshot);
+                foreach(var dock in _docks.Values)
+                    dock.SetGameSuppressed(FullScreenPolicy.ShouldSuppress(snapshot,dock.Monitor));
+            }
         });
     }
 
@@ -431,7 +436,7 @@ internal sealed class DockSession : IDisposable
                 _topBars.Add(monitor.Device, bar);
             }
             var app = visibleApps.GetValueOrDefault(monitor.Handle);
-            var fullScreen = DesktopWindows.IsFullScreen(snapshot.Foreground, monitor.Bounds);
+            var fullScreen = FullScreenPolicy.ShouldSuppress(snapshot, monitor);
             var title = app is null ? "Área de trabalho" :
                 _defaults.FirstOrDefault(pin => pin.Matches(app))?.Name ?? app.Title;
             var wasVisible = bar.IsVisible;

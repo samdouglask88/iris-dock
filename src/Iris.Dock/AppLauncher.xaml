@@ -7,6 +7,34 @@
         Topmost="True" ShowInTaskbar="False" AllowsTransparency="True" Background="Transparent"
         SnapsToDevicePixels="True" UseLayoutRounding="True">
   <Window.Resources>
+    <Style x:Key="AudioDropdown" TargetType="Expander">
+      <Setter Property="Foreground" Value="#FFF0FAFD" />
+      <Setter Property="Margin" Value="0,3" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+        <Border Background="#5037424F" CornerRadius="10" BorderBrush="#327EA9BA" BorderThickness="1">
+          <StackPanel>
+            <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" Padding="10,12" HorizontalContentAlignment="Stretch" Foreground="#FFF0FAFD" Background="Transparent" BorderThickness="0">
+              <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="HeaderSurface" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="9">
+                  <DockPanel><TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <ContentPresenter />
+                  </DockPanel>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#xE70E;" /></Trigger>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="#5531596D" /></Trigger>
+                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="#7731596D" /></Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate></ToggleButton.Template>
+              <ContentPresenter Content="{TemplateBinding Header}" />
+            </ToggleButton>
+            <ContentPresenter x:Name="Body" Visibility="Collapsed" />
+          </StackPanel>
+        </Border>
+        <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible" /></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="QuickSetting" TargetType="ButtonBase">
       <Setter Property="Background" Value="#593C4B56" />
       <Setter Property="Foreground" Value="#FFF0FAFD" />
@@ -194,9 +222,9 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
-      <TextBlock x:Name="AppsHeading" Text="Aplicativos" Foreground="#FFF0F6F7" FontWeight="SemiBold" FontSize="18" Margin="2,0,0,10" />
+      <TextBlock x:Name="AppsHeading" Text="Pesquisar no computador" Foreground="#FFF0F6F7" FontWeight="SemiBold" FontSize="18" Margin="2,0,0,10" />
       <Grid x:Name="SearchRow" Grid.Row="1" Margin="0,0,0,8">
-        <TextBox x:Name="Query" AutomationProperties.Name="Buscar aplicativos" MinHeight="38" Padding="10,0"
+        <TextBox x:Name="Query" AutomationProperties.Name="Aplicativos, arquivos e pastas" MinHeight="38" Padding="10,0"
                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                  VerticalContentAlignment="Center" Foreground="#FFF0F6F7" Background="#9E202C37"
                  BorderBrush="#668296A0" CaretBrush="#FFF0F6F7" TextChanged="OnQueryChanged">
@@ -214,7 +242,7 @@
             </ControlTemplate>
           </TextBox.Template>
         </TextBox>
-        <TextBlock x:Name="Placeholder" Text="Buscar aplicativos" Foreground="#FFABBDC5"
+        <TextBlock x:Name="Placeholder" Text="Aplicativos, arquivos e pastas" Foreground="#FFABBDC5"
                    Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
       </Grid>
       <TextBlock Grid.Row="2" x:Name="UsageHeading" Text="Mais usados primeiro" Foreground="#FFC3E9F4"
@@ -381,7 +409,7 @@
               <Button x:Name="MicrophoneMute" Style="{StaticResource QuickSetting}" Content="Silenciar microfone" Click="OnMicrophoneMute" />
               <TextBlock Text="Aplicativos" Foreground="#FFF0FAFD" FontWeight="SemiBold" Margin="4,10,4,4" />
               <TextBlock x:Name="MixerFeedback" Style="{StaticResource Reading}" TextWrapping="Wrap" Margin="4" />
-              <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="MixerPanel" TextElement.Foreground="#FFF0FAFD" /></ScrollViewer>
+              <StackPanel x:Name="MixerPanel" TextElement.Foreground="#FFF0FAFD" />
               <Button Style="{StaticResource QuickSetting}" Content="Atualizar aplicativos" Click="OnRefreshMixer" />
               <Button Style="{StaticResource QuickSetting}" Content="Configurações de som e microfone" Click="OnSoundSettings" />
             </StackPanel>

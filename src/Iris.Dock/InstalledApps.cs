@@ -13,7 +13,7 @@ internal static class InstalledApps
 
     internal static Task RunInStaAsync(Action action) => RunInStaAsync(() => { action(); return true; });
 
-    private static Task<T> RunInStaAsync<T>(Func<T> action)
+    internal static Task<T> RunInStaAsync<T>(Func<T> action)
     {
         var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = new Thread(() =>

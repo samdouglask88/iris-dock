@@ -33,6 +33,7 @@ public partial class AppLauncher : Window
     private LauncherEntry[] _installed = [];
     private LauncherEntry[] _entries;
     private readonly ObservableCollection<LauncherEntry> _results = [];
+    private int _searchVersion;
     private bool _closed;
     private bool _opening;
     private bool _confirmingPowerAction;
@@ -220,8 +221,30 @@ public partial class AppLauncher : Window
         _results.Clear();
         foreach (var app in matches)
             _results.Add(searchOnly ? app with { Section = "" } : app);
+        var version = ++_searchVersion;
+        if (query.Length > 0)
+        {
+            var location = SearchActions.ResolveLocation(query);
+            if (location is not null)
+                _results.Insert(0, new LauncherEntry("location:"+location, "Abrir " + query, "Pasta ou endereço", () => {DesktopCommands.Open(location);return Task.CompletedTask;}));
+            _results.Add(new LauncherEntry("windows-search:"+query,"Pesquisar arquivos no Windows", "Todo o computador", () => {DesktopCommands.Open(SearchActions.WindowsSearchUri(query));return Task.CompletedTask;}));
+            if(location is null && query.Length >= 2) _ = AppendFileResults(query,version);
+        }
         Empty.Visibility = _results.Count == 0 && (!searchOnly || SearchExpanded) ? Visibility.Visible : Visibility.Collapsed;
         Results.SelectedIndex = _results.Count > 0 ? 0 : -1;
+    }
+
+    private async Task AppendFileResults(string query,int version)
+    {
+        await Task.Delay(300);
+        if(_closed || version != _searchVersion) return;
+        var files = await SearchActions.FilesAsync(query);
+        if(_closed || version != _searchVersion) return;
+        foreach(var file in files)
+        {
+            var path=file.Path;
+            _results.Insert(Math.Max(0,_results.Count-1),new LauncherEntry("file:"+path,file.Name,"Arquivo",()=>{DesktopCommands.Open(path);return Task.CompletedTask;},ShellIcon:new Lazy<Task<ImageSource?>>(()=>ShellIcons.LoadFileAsync(path))));
+        }
     }
 
     private LauncherEntry[] MergeRegisteredApps()

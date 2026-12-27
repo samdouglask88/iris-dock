@@ -49,7 +49,7 @@ Enquanto a substituição está ativa, o Íris oculta as barras do Windows em to
 
 Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
-O pacote `IrisDock-0.2.0-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
+O pacote `IrisDock-0.2.1-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
 
 Na primeira abertura, consulte os [termos de uso](docs/TERMOS.txt), as [licenças do executável](docs/LICENCAS.txt) e o [aviso de privacidade](docs/PRIVACIDADE.txt). O Íris só inicia o dock depois do aceite.
 
@@ -89,3 +89,13 @@ Os menus dos aplicativos usam o mesmo estilo do Íris e incluem maximizar, fecha
 O dock e a barra superior se recolhem no monitor com uma janela em tela cheia. Fechar o Íris manualmente registra essa intenção e impede a recuperação automática. Abrir o executável manualmente libera a recuperação novamente.
 
 Execute os testes no Windows com `dotnet test tests/Iris.Dock.Tests -c Release`. Os testes de interface abrem janelas temporárias. As categorias Unit, Integration e EndToEnd podem ser selecionadas pelo filtro do dotnet test. Os testes de interface exercitam o fluxo WPF dentro do processo de teste. Jogos reais e alterações de hardware exigem validação adicional no equipamento.
+
+## Correções da versão 0.2.1
+
+A busca abre caminhos e variáveis como `%appdata%`, `shell:startup` e endereços `ms-settings:`. Resultados de arquivos são consultados no índice do Windows, com uma ação explícita para pesquisar no Explorador. Arquivos fora do índice podem exigir busca no Explorador ou configuração da indexação. O Íris não varre todos os discos em segundo plano.
+
+O menu do navegador aberto oferece **Nova janela** e **Nova janela privativa**, inclusive quando o navegador não está fixado. Cada janela tem um único submenu de ações, com seu ícone.
+
+O áudio agrupa sessões por executável em ordem alfabética, com os sons do sistema ao final. Cada aplicativo abre em um dropdown recolhido com seu ícone. Sessões e dispositivos continuam com controles independentes dentro do aplicativo. Há apenas uma rolagem no painel.
+
+A detecção de tela cheia considera a aplicação mais à frente em cada monitor quando o foco passa para outra tela ou para um popup. Mudanças de geometria e de foco também atualizam a visibilidade do dock e da barra superior.

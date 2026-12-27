@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 namespace Iris.Dock;
-internal sealed record AudioApp(string Id, string Name, int Volume, bool Muted, string Device);
+internal sealed record AudioApp(string Id, string Name, int Volume, bool Muted, string Device, uint ProcessId = 0, string? Executable = null);
+internal sealed record AudioGroup(string Key,string Name,string? Executable,AudioApp[] Sessions);
 internal static class AudioMixer
 {
     internal static (int Volume, bool Muted)? Microphone(int? volume = null, bool? muted = null)
@@ -23,9 +24,11 @@ internal static class AudioMixer
         var result = new List<AudioApp>();
         Visit((device, session) => {
             if (session.State == AudioSessionState.AudioSessionStateExpired) return;
-            var name = session.IsSystemSoundsSession ? "Sons do sistema" : Name(session.GetProcessID);
+            var pid=session.GetProcessID;
+            var executable=Executable(pid);
+            var name = session.IsSystemSoundsSession ? "Sons do sistema" : Name(pid,executable);
             result.Add(new AudioApp(device.ID + "|" + session.GetSessionInstanceIdentifier, name,
-                (int)Math.Round(session.SimpleAudioVolume.Volume * 100), session.SimpleAudioVolume.Mute, device.FriendlyName));
+                (int)Math.Round(session.SimpleAudioVolume.Volume * 100), session.SimpleAudioVolume.Mute, device.FriendlyName,pid,executable));
         });
         return result.OrderBy(a => a.Name).ToArray();
     }
@@ -40,14 +43,24 @@ internal static class AudioMixer
         });
         return applied;
     }
-    private static string Name(uint pid)
+    internal static AudioGroup[] Groups(IEnumerable<AudioApp> sessions) => sessions
+        .GroupBy(s=>s.Executable ?? (s.ProcessId == 0 ? "system" : "pid:"+s.ProcessId),StringComparer.OrdinalIgnoreCase)
+        .Select(g=>new AudioGroup(g.Key,g.First().Name,g.First().Executable,g.OrderBy(s=>s.Device,StringComparer.CurrentCultureIgnoreCase).ThenBy(s=>s.Id,StringComparer.Ordinal).ToArray()))
+        .OrderBy(g=>g.Key=="system").ThenBy(g=>g.Name,StringComparer.CurrentCultureIgnoreCase).ToArray();
+    private static string? Executable(uint pid)
+    {
+        try {using var process=Process.GetProcessById((int)pid);return process.MainModule?.FileName;}
+        catch(Exception ex) when(ex is ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException) {return null;}
+    }
+    private static string Name(uint pid,string? executable)
     {
         try
         {
             using var process = Process.GetProcessById((int)pid);
-            return string.IsNullOrWhiteSpace(process.MainWindowTitle) ? process.ProcessName : process.MainWindowTitle;
+            var description=executable is null ? null : FileVersionInfo.GetVersionInfo(executable).FileDescription;
+            return string.IsNullOrWhiteSpace(description) ? process.ProcessName : description;
         }
-        catch (ArgumentException) { return "Aplicativo encerrado"; }
+        catch (Exception ex) when(ex is ArgumentException or System.IO.IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { return "Aplicativo"; }
     }
     private static void Visit(Action<MMDevice, AudioSessionControl> action)
     {

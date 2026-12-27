@@ -595,7 +595,7 @@ public partial class DockWindow : Window
         if (styledSwitcher)
             menu.Style = (Style)FindResource("WindowSwitcherMenu");
         _menu = menu;
-        foreach (var window in windows)
+        foreach (var window in (includeCommands ? Array.Empty<DesktopWindow>() : windows))
         {
             var label = !styledSwitcher && window.Title.Length > 84 ? window.Title[..81] + "…" : window.Title;
             var item = new MenuItem { Header = label, ToolTip = window.Title };
@@ -618,7 +618,8 @@ public partial class DockWindow : Window
         {
             foreach (var targetWindow in windows)
             {
-                var commands = new MenuItem { Header = "Ações — " + targetWindow.Title };
+                var commands = new MenuItem { Header = targetWindow.Title, ToolTip = targetWindow.Title,
+                    Icon = new Image { Source = LauncherIcon(visual.Id), Width=16, Height=16 } };
                 var restore = new MenuItem { Header = "Mostrar janela" };
                 restore.Click += async (_, _) => await SelectWindow(targetWindow);
                 commands.Items.Add(restore);
@@ -638,6 +639,24 @@ public partial class DockWindow : Window
                 closeWindow.Click += (_, _) => DesktopWindows.CloseNormally(targetWindow.Handle);
                 commands.Items.Add(closeWindow);
                 menu.Items.Add(commands);
+            }
+        }
+        if (includeCommands)
+        {
+            var executable = windows.Select(w=>w.Executable).FirstOrDefault(path=>path is not null && BrowserActions.Arguments(path,false) is not null)
+                ?? (visual.App is { } pinnedBrowser && BrowserActions.Arguments(pinnedBrowser.AvailableTarget,false) is not null ? pinnedBrowser.AvailableTarget : null);
+            if(executable is not null)
+            {
+                foreach(var privateWindow in new[]{false,true})
+                {
+                    var browserItem = new MenuItem {Header=privateWindow ? "Nova janela privativa" : "Nova janela", Icon=MenuGlyph(privateWindow ? "\uE72E" : "\uE78B")};
+                    browserItem.Click += async (_,_)=>
+                    {
+                        try { await InstalledApps.RunInStaAsync(()=>BrowserActions.Open(executable,privateWindow)); }
+                        catch(Exception ex) when(ex is Win32Exception or InvalidOperationException) {Notify("Não foi possível abrir a janela do navegador.");}
+                    };
+                    menu.Items.Add(browserItem);
+                }
             }
         }
         if (includeCommands && visual.App is { } app)
@@ -864,7 +883,11 @@ public partial class DockWindow : Window
 
     internal void SetGameSuppressed(bool suppressed)
     {
-        if (suppressed && IsVisible) Hide();
+        if (suppressed && IsVisible)
+        {
+            if (_menu is not null) _menu.IsOpen=false;
+            Hide();
+        }
         else if (!suppressed && !IsVisible) Show();
     }
 
