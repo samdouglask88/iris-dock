@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Diagnostics;
 
 namespace Iris.Dock;
 
@@ -9,6 +10,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--ensure-running"])
+        {
+            EnsureRunning();
+            return;
+        }
         if (args.Length != 0)
         {
             TaskbarReplacement.RunWatchdog(args);
@@ -34,5 +40,28 @@ internal static class Program
         };
         try { app.Run(); }
         finally { session?.Dispose(); }
+    }
+
+    private static void EnsureRunning()
+    {
+        using (var instance = new Mutex(false, InstanceName))
+        {
+            try
+            {
+                if (!instance.WaitOne(0))
+                    return;
+            }
+            catch (AbandonedMutexException) { }
+            instance.ReleaseMutex();
+        }
+
+        if (Environment.ProcessPath is { } executable)
+        {
+            using var process = Process.Start(new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+        }
     }
 }

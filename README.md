@@ -49,7 +49,7 @@ Enquanto a substituição está ativa, o Íris oculta as barras do Windows em to
 
 Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
-O pacote `IrisDock-0.1.5-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
+O pacote `IrisDock-0.1.6-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
 
 Na primeira abertura, consulte os [termos de uso](docs/TERMOS.txt), as [licenças do executável](docs/LICENCAS.txt) e o [aviso de privacidade](docs/PRIVACIDADE.txt). O Íris só inicia o dock depois do aceite.
 
