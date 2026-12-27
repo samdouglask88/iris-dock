@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>0.1.6</Version>
+    <Version>0.2.0</Version>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.10240.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
@@ -15,6 +15,7 @@
     <ApplicationIcon>Assets\iris.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Resource Include="Assets\iris-mark.png;Assets\iris.ico" />
     <Resource Include="..\..\LICENSE" Link="Legal\MIT.txt" />
     <Resource Include="..\..\docs\TERMOS.txt" Link="Legal\TERMOS.txt" />

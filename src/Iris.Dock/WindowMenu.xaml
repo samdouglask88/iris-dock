@@ -85,6 +85,7 @@
   <Style x:Key="WindowSwitcherMenu" TargetType="ContextMenu">
     <Style.Resources>
       <Style TargetType="MenuItem" BasedOn="{StaticResource WindowMenuItem}" />
+      <Style TargetType="Separator" BasedOn="{StaticResource WindowMenuSeparator}" />
     </Style.Resources>
     <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI" />
     <Setter Property="FontSize" Value="12.5" />

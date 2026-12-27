@@ -49,7 +49,7 @@ Enquanto a substituição está ativa, o Íris oculta as barras do Windows em to
 
 Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
-O pacote `IrisDock-0.1.6-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
+O pacote `IrisDock-0.2.0-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
 
 Na primeira abertura, consulte os [termos de uso](docs/TERMOS.txt), as [licenças do executável](docs/LICENCAS.txt) e o [aviso de privacidade](docs/PRIVACIDADE.txt). O Íris só inicia o dock depois do aceite.
 
@@ -79,3 +79,13 @@ Abra [index.html](index.html) em um navegador para experimentar o protótipo que
 ## Licença
 
 O Íris Dock é distribuído sob a [licença MIT](LICENSE).
+
+## Versão 0.2.0
+
+O painel de áudio apresenta sessões dos aplicativos em todas as saídas ativas, inclusive jogos, com volume e silenciamento independentes. O microfone padrão de comunicações tem seus próprios controles. Os nomes das janelas ajudam a identificar processos como Java. A lista acompanha novas sessões sem reconstruir os controles durante a interação.
+
+Os menus dos aplicativos usam o mesmo estilo do Íris e incluem maximizar, fechar normalmente, mover para outro monitor, localização e propriedades quando disponíveis. O Gerenciador de Tarefas fica acessível nos controles, na pesquisa e nos menus. A lista de aplicativos amplia os ícones respeitando a preferência de animação do Windows.
+
+O dock e a barra superior se recolhem no monitor com uma janela em tela cheia. Fechar o Íris manualmente registra essa intenção e impede a recuperação automática. Abrir o executável manualmente libera a recuperação novamente.
+
+Execute os testes no Windows com `dotnet test tests/Iris.Dock.Tests -c Release`. Os testes de interface abrem janelas temporárias. As categorias Unit, Integration e EndToEnd podem ser selecionadas pelo filtro do dotnet test. Os testes de interface exercitam o fluxo WPF dentro do processo de teste. Jogos reais e alterações de hardware exigem validação adicional no equipamento.

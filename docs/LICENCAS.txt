@@ -23,3 +23,7 @@ C#/WinRT
 https://github.com/microsoft/CsWinRT/blob/master/LICENSE
 
 Os avisos de terceiros que acompanham a compilação portátil são distribuídos no arquivo LICENCAS.txt da página da release.
+
+NAudio.Wasapi e NAudio.Core 2.2.1
+Copyright Mark Heath e colaboradores. Distribuídos sob licença MIT.
+O texto da licença MIT da dependência acompanha o pacote em NAUDIO-LICENSE.txt.

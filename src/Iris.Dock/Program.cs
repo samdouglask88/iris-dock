@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Diagnostics;
+using System.IO;
 
 namespace Iris.Dock;
 
@@ -25,6 +26,7 @@ internal static class Program
         if (!firstInstance)
             return;
 
+        RecoveryPolicy.SetClosed(false);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         DockSession? session = null;
         app.Startup += (_, _) =>
@@ -44,6 +46,7 @@ internal static class Program
 
     private static void EnsureRunning()
     {
+        if (!RecoveryPolicy.ShouldRecover(false, File.Exists(RecoveryPolicy.Marker))) return;
         using (var instance = new Mutex(false, InstanceName))
         {
             try

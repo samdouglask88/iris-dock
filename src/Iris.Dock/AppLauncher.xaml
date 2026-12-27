@@ -224,7 +224,7 @@
                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                PreviewMouseLeftButtonDown="OnResultPress" PreviewMouseMove="OnResultDrag"
-               PreviewMouseLeftButtonUp="OnResultClick">
+               PreviewMouseLeftButtonUp="OnResultClick" PreviewMouseRightButtonUp="OnResultMenu">
         <ListBox.ItemContainerStyle>
           <Style TargetType="{x:Type ListBoxItem}">
             <Setter Property="Padding" Value="0" />
@@ -257,6 +257,28 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Grid Width="20" Height="20" HorizontalAlignment="Left">
+                <Grid.Style>
+                  <Style TargetType="Grid">
+                    <Setter Property="RenderTransformOrigin" Value=".5,.5" />
+                    <Setter Property="RenderTransform"><Setter.Value><ScaleTransform /></Setter.Value></Setter>
+                    <Style.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
+                          <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True" />
+                        </MultiDataTrigger.Conditions>
+                        <MultiDataTrigger.EnterActions><BeginStoryboard><Storyboard>
+                          <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.2" Duration="0:0:0.14" />
+                          <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.2" Duration="0:0:0.14" />
+                        </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+                        <MultiDataTrigger.ExitActions><BeginStoryboard><Storyboard>
+                          <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.14" />
+                          <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14" />
+                        </Storyboard></BeginStoryboard></MultiDataTrigger.ExitActions>
+                      </MultiDataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Grid.Style>
                 <Image Source="{Binding Icon}" />
                 <Image Loaded="OnIconLoaded" DataContextChanged="OnIconEntryChanged" />
               </Grid>
@@ -331,7 +353,7 @@
                 <StackPanel x:Name="OutputChoices" Visibility="Collapsed" Margin="-5,1,-5,0">
                   <TextBlock x:Name="OutputFeedback" Style="{StaticResource Reading}" Margin="5,3"
                              TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                  <ItemsControl x:Name="AudioOutputs">
+                  <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="AudioOutputs">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <Button Style="{StaticResource QuickSetting}" Click="OnSetOutput" Tag="{Binding}"
@@ -349,10 +371,20 @@
                         </Button>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  </ItemsControl></ScrollViewer>
                 </StackPanel>
               </StackPanel>
             </Border>
+            <StackPanel x:Name="MixerSection" Visibility="Collapsed">
+              <TextBlock Text="Microfone" Foreground="#FFF0FAFD" Margin="4" />
+              <Slider x:Name="MicrophoneVolume" Style="{StaticResource LevelSlider}" AutomationProperties.Name="Volume do microfone" PreviewMouseLeftButtonUp="OnMicrophoneVolume" PreviewKeyUp="OnMicrophoneKey" />
+              <Button x:Name="MicrophoneMute" Style="{StaticResource QuickSetting}" Content="Silenciar microfone" Click="OnMicrophoneMute" />
+              <TextBlock Text="Aplicativos" Foreground="#FFF0FAFD" FontWeight="SemiBold" Margin="4,10,4,4" />
+              <TextBlock x:Name="MixerFeedback" Style="{StaticResource Reading}" TextWrapping="Wrap" Margin="4" />
+              <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="MixerPanel" TextElement.Foreground="#FFF0FAFD" /></ScrollViewer>
+              <Button Style="{StaticResource QuickSetting}" Content="Atualizar aplicativos" Click="OnRefreshMixer" />
+              <Button Style="{StaticResource QuickSetting}" Content="Configurações de som e microfone" Click="OnSoundSettings" />
+            </StackPanel>
             <Border x:Name="BrightnessCard" Style="{StaticResource LevelCard}">
               <StackPanel>
                 <DockPanel LastChildFill="True">
@@ -364,6 +396,7 @@
               </StackPanel>
             </Border>
             <Button x:Name="IrisOptions" Style="{StaticResource QuickSetting}" Click="OnIrisOptions" Content="Opções do Íris" />
+            <Button Style="{StaticResource QuickSetting}" Click="OnTaskManager" Content="Gerenciador de Tarefas" />
             <StackPanel x:Name="PowerControls" Margin="0,8,0,0">
               <TextBlock Text="Energia" Foreground="#FFF0FAFD" FontSize="12" FontWeight="SemiBold"
                          Margin="4,0,4,3" />

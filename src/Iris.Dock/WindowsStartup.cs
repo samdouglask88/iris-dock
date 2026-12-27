@@ -1,5 +1,4 @@
 using System.IO;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.CSharp.RuntimeBinder;
 
@@ -41,7 +40,7 @@ internal static class WindowsStartup
             var arguments = "";
             if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             {
-                launchFile = Assembly.GetEntryAssembly()?.Location ?? "";
+                launchFile = Path.Combine(AppContext.BaseDirectory, "IrisDock.dll");
                 if (!File.Exists(launchFile))
                     return false;
                 arguments = $"\"{launchFile}\"";

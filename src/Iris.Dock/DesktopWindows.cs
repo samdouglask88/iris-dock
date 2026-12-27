@@ -143,6 +143,22 @@ internal static class DesktopWindows
 
     public static bool Exists(nint handle) => IsWindow(handle);
     public static bool IsMinimized(nint handle) => IsIconic(handle);
+    internal static void MoveToMonitor(nint handle, DisplayMonitor monitor)
+    {
+        if (!Exists(handle)) return;
+        ShowWindowAsync(handle, Restore);
+        var bounds = VisualBounds(handle);
+        MoveWindowToMonitor(handle, (int)monitor.WorkArea.Left + 20, (int)monitor.WorkArea.Top + 20,
+            (int)Math.Min(bounds.Width, monitor.WorkArea.Width - 40), (int)Math.Min(bounds.Height, monitor.WorkArea.Height - 40), true);
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="MoveWindow")]
+    private static extern bool MoveWindowToMonitor(nint handle, int x, int y, int width, int height, bool repaint);
+
+    public static void Maximize(nint handle) { if (Exists(handle)) ShowWindowAsync(handle, 3); }
+    public static void CloseNormally(nint handle) { if (Exists(handle)) PostMessage(handle, 0x0010, 0, 0); }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PostMessage(nint handle, uint message, nint wParam, nint lParam);
+
     public static bool MinimizeWindow(nint handle) => Exists(handle) && ShowWindowAsync(handle, Minimize);
     public static nint Foreground => GetAncestor(GetForegroundWindow(), 2);
 

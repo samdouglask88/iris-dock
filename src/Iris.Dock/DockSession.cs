@@ -45,7 +45,7 @@ internal sealed class DockSession : IDisposable
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Opções do Íris", null, (_, _) => ShowOptions());
         menu.Items.Add("Fechar Íris Dock", null, (_, _) => Exit());
-        using var iconStream = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/iris.ico")).Stream;
+        using var iconStream = Application.GetResourceStream(new Uri("pack://application:,,,/IrisDock;component/Assets/iris.ico")).Stream;
         using var sourceIcon = new System.Drawing.Icon(iconStream, 16, 16);
         _trayIcon = (System.Drawing.Icon)sourceIcon.Clone();
         _tray = new System.Windows.Forms.NotifyIcon
@@ -271,7 +271,7 @@ internal sealed class DockSession : IDisposable
             Pin: _layout.Pins.First(pin => DockLayout.Keys.Equals(pin.Id, app.Id))));
         var running = snapshot.Windows.Where(window => !PinnedApps.Any(app => app.Matches(window)))
             .DistinctBy(IdForWindow, DockLayout.Keys)
-            .Select(window => new LauncherEntry(IdForWindow(window), window.MainProcess, "Aberto",
+            .Select(window => new LauncherEntry(IdForWindow(window), string.IsNullOrWhiteSpace(window.Title) ? window.MainProcess : window.Title, "Aberto",
                 () => dock.OpenLauncherWindow(window), FindIcon(IdForWindow(window)),
                 RegisteredId: window.PackageAppId ?? window.AppId, Executable: window.Executable, Pin: PinForWindow(window)));
         var used = _usage.Links.Select(pin => (Pin: pin, App: pin.Resolve(_defaults)))
@@ -283,7 +283,7 @@ internal sealed class DockSession : IDisposable
                     ShellIcon: new Lazy<Task<System.Windows.Media.ImageSource?>>(() => ShellIcons.LoadAsync(app, null)),
                     RegisteredId: app.ShellAppId, Executable: app.LaunchTarget, Pin: entry.Pin);
             });
-        return pins.Concat(running).Concat(used).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
+        return pins.Concat(running).Concat(used).Append(new LauncherEntry("system:tasks", "Gerenciador de Tarefas — processos taskmgr", "Sistema", () => { DesktopCommands.TaskManager(); return Task.CompletedTask; })).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
     }
 
     public void Start()
@@ -375,7 +375,11 @@ internal sealed class DockSession : IDisposable
         var snapshot = Capture();
         SyncTopBars(monitors, snapshot);
         foreach (var dock in _docks.Values)
+        {
+            var fullscreen = DesktopWindows.IsFullScreen(snapshot.Foreground, dock.Monitor.Bounds);
+            dock.SetGameSuppressed(fullscreen);
             dock.RefreshIndicators(snapshot);
+        }
     }
 
     internal void CloseLauncherAt(TopBarWindow bar)
@@ -427,8 +431,7 @@ internal sealed class DockSession : IDisposable
                 _topBars.Add(monitor.Device, bar);
             }
             var app = visibleApps.GetValueOrDefault(monitor.Handle);
-            var fullScreen = DesktopWindows.IsFullScreen(snapshot.Foreground, monitor.Bounds) ||
-                (app is not null && DesktopWindows.IsFullScreen(app.Handle, monitor.Bounds));
+            var fullScreen = DesktopWindows.IsFullScreen(snapshot.Foreground, monitor.Bounds);
             var title = app is null ? "Área de trabalho" :
                 _defaults.FirstOrDefault(pin => pin.Matches(app))?.Name ?? app.Title;
             var wasVisible = bar.IsVisible;
@@ -506,8 +509,18 @@ internal sealed class DockSession : IDisposable
             dock.Notify("Não foi possível assumir as barras do Windows.");
     }
 
+    internal void OpenAudio(DockWindow dock)
+    {
+        _launcher?.Close();
+        var launcher = new AppLauncher(dock, [], null, _usage, Preferences, section: LauncherSection.Audio);
+        _launcher = launcher;
+        launcher.Closed += (_, _) => { if (_launcher == launcher) _launcher = null; };
+        launcher.Show(); launcher.Activate();
+    }
+
     public void Exit()
     {
+        RecoveryPolicy.SetClosed(true);
         Dispose();
         Application.Current.Shutdown();
     }

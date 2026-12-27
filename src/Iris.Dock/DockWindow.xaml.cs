@@ -583,7 +583,7 @@ public partial class DockWindow : Window
         if (_menu is not null)
             _menu.IsOpen = false;
 
-        var styledSwitcher = visual.IsSwitcher && !SystemParameters.HighContrast;
+        var styledSwitcher = !SystemParameters.HighContrast;
         var menu = new ContextMenu
         {
             PlacementTarget = anchor ?? visual.Button,
@@ -614,18 +614,32 @@ public partial class DockWindow : Window
             menu.Items.Add(item);
         }
 
-        if (includeCommands && windows.FirstOrDefault(window => !DesktopWindows.IsMinimized(window.Handle)) is { } visible)
+        if (includeCommands)
         {
-            menu.Items.Add(new Separator());
-            var minimize = new MenuItem { Header = "Minimizar janela" };
-            minimize.Click += (_, _) =>
+            foreach (var targetWindow in windows)
             {
-                var monitorDock = _session.ForWindow(visible.Handle) ?? this;
-                monitorDock.MinimizeWindow(visible, monitorDock.FindButton(visible) ?? monitorDock.SwitcherButton);
-            };
-            menu.Items.Add(minimize);
+                var commands = new MenuItem { Header = "Ações — " + targetWindow.Title };
+                var restore = new MenuItem { Header = "Mostrar janela" };
+                restore.Click += async (_, _) => await SelectWindow(targetWindow);
+                commands.Items.Add(restore);
+                var minimize = new MenuItem { Header = "Minimizar" };
+                minimize.Click += (_, _) => DesktopWindows.MinimizeWindow(targetWindow.Handle);
+                commands.Items.Add(minimize);
+                var maximize = new MenuItem { Header = "Maximizar" };
+                maximize.Click += (_, _) => DesktopWindows.Maximize(targetWindow.Handle);
+                commands.Items.Add(maximize);
+                foreach (var monitor in DisplayMonitor.All().Where(m => m.Handle != DisplayMonitor.HandleForWindow(targetWindow.Handle)))
+                {
+                    var move = new MenuItem { Header = "Mover para " + monitor.Label };
+                    move.Click += (_, _) => DesktopWindows.MoveToMonitor(targetWindow.Handle, monitor);
+                    commands.Items.Add(move);
+                }
+                var closeWindow = new MenuItem { Header = "Fechar janela" };
+                closeWindow.Click += (_, _) => DesktopWindows.CloseNormally(targetWindow.Handle);
+                commands.Items.Add(closeWindow);
+                menu.Items.Add(commands);
+            }
         }
-
         if (includeCommands && visual.App is { } app)
         {
             if (windows.Count > 0)
@@ -633,8 +647,23 @@ public partial class DockWindow : Window
             var open = new MenuItem { Header = $"Abrir {app.Name}" };
             open.Click += async (_, _) => await LaunchAsync(app, launchAnother: true);
             menu.Items.Add(open);
+            if (System.IO.File.Exists(app.LaunchTarget))
+            {
+                var location = new MenuItem { Header = "Abrir localização" };
+                location.Click += (_, _) => DesktopCommands.Open(System.IO.Path.GetDirectoryName(app.LaunchTarget)!);
+                menu.Items.Add(location);
+                var properties = new MenuItem { Header = "Propriedades" };
+                properties.Click += (_, _) => DesktopCommands.Properties(app.LaunchTarget);
+                menu.Items.Add(properties);
+            }
         }
 
+        if (includeCommands && visual.Control == DockControl.App)
+        {
+            var audio = new MenuItem { Header = "Controlar áudio dos aplicativos" };
+            audio.Click += (_, _) => _session.OpenAudio(this);
+            menu.Items.Add(audio);
+        }
         if (includeCommands && visual.Control == DockControl.App)
         {
             var pinned = visual.App is not null;
@@ -680,12 +709,15 @@ public partial class DockWindow : Window
         if (menu.Items.Count == 0)
             menu.Items.Add(new MenuItem { Header = "Nenhuma janela aberta", IsEnabled = false });
 
-        if (includeCommands || visual.IsSwitcher)
+        if (visual.IsSwitcher)
         {
             var separator = new Separator();
             if (styledSwitcher)
                 separator.Style = (Style)FindResource("WindowMenuSeparator");
             menu.Items.Add(separator);
+            var manager = new MenuItem { Header = "Gerenciador de Tarefas", Icon = styledSwitcher ? MenuGlyph("\uE9D9") : null };
+            manager.Click += (_, _) => DesktopCommands.TaskManager();
+            menu.Items.Add(manager);
             var options = new MenuItem { Header = "Opções do Íris", Icon = styledSwitcher ? MenuGlyph("\uE713") : null };
             options.Click += (_, _) => _session.ShowOptions();
             menu.Items.Add(options);
@@ -825,6 +857,15 @@ public partial class DockWindow : Window
             KeyboardNavigation.SetTabIndex(_buttons[index].Button, index);
         PositionDock();
         DrawFrame(1);
+    }
+
+    internal bool IsLauncherPinned(DockPin pin) => _session.PinnedApps.Any(a => DockLayout.Keys.Equals(a.Id, pin.Id));
+    internal void SetLauncherPinned(DockPin pin, bool pinned) => _session.SetPinned(pin, pinned);
+
+    internal void SetGameSuppressed(bool suppressed)
+    {
+        if (suppressed && IsVisible) Hide();
+        else if (!suppressed && !IsVisible) Show();
     }
 
     private void ToggleReservation()

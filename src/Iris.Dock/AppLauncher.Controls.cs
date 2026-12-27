@@ -17,6 +17,7 @@ public partial class AppLauncher
     private bool _refreshingRadios;
     private bool _changingRadio;
     private bool _switchingOutput;
+    private bool _readingOutputs;
 
     private void InitializeSystemControls()
     {
@@ -46,7 +47,7 @@ public partial class AppLauncher
             RefreshSystemControls();
             _controlsRefresh.Start();
             if (Section == LauncherSection.Audio)
-                SetOutputChoices(true);
+                SetOutputChoices(false);
         };
         Closed += (_, _) =>
         {
@@ -63,8 +64,10 @@ public partial class AppLauncher
             if ((!_switchingOutput || level.Slider != VolumeControl) && !level.Slider.IsMouseCaptureWithin && level.Pending is null)
                 _ = UpdateLevel(level);
         }
-        if (Section != LauncherSection.Audio)
-            _ = RefreshRadios();
+        if (Section == LauncherSection.Audio) _ = RefreshMixer();
+        else _ = RefreshRadios();
+        if (OutputChoices.IsVisible && !AudioOutputs.IsMouseOver && !AudioOutputs.IsKeyboardFocusWithin && !_switchingOutput)
+            _ = RefreshAudioOutputs();
     }
 
     private void OnLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -175,14 +178,18 @@ public partial class AppLauncher
 
     private async Task RefreshAudioOutputs(string? feedback = null)
     {
-        OutputFeedback.Text = "Procurando saídas…";
-        AudioOutputs.IsEnabled = false;
-        var outputs = await Task.Run(SystemAudio.Outputs);
-        if (_closed)
-            return;
-        AudioOutputs.ItemsSource = outputs;
-        AudioOutputs.IsEnabled = !_switchingOutput;
-        OutputFeedback.Text = feedback ?? (outputs.Length == 0 ? "Nenhuma saída disponível." : "Saída de áudio");
+        if (_readingOutputs) return;
+        _readingOutputs = true;
+        try
+        {
+            var outputs = await Task.Run(SystemAudio.Outputs);
+            if (_closed) return;
+            if (AudioOutputs.ItemsSource is not AudioOutput[] previous || !previous.SequenceEqual(outputs))
+                AudioOutputs.ItemsSource = outputs;
+            AudioOutputs.IsEnabled = !_switchingOutput;
+            OutputFeedback.Text = feedback ?? (outputs.Length == 0 ? "Nenhuma saída disponível." : "Saída de áudio");
+        }
+        finally { _readingOutputs = false; }
     }
 
     private async void OnSetOutput(object sender, RoutedEventArgs e)

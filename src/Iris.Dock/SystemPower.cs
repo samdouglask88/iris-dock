@@ -37,11 +37,15 @@ internal static class SystemPower
             case SystemPowerAction.Restart:
             case SystemPowerAction.ShutDown:
                 var arguments = action == SystemPowerAction.Restart ? "/r /t 0" : "/s /t 0";
-                using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), arguments)
+                using (var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), arguments)
                        {
                            UseShellExecute = false,
                            CreateNoWindow = true,
-                       }) ?? throw new InvalidOperationException("O comando de energia não iniciou.")) { }
+                       }) ?? throw new InvalidOperationException("O comando de energia não iniciou."))
+                {
+                    if (!process.WaitForExit(5000) || process.ExitCode != 0)
+                        throw new InvalidOperationException("O Windows não confirmou o comando de energia.");
+                }
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(action));

@@ -25,7 +25,8 @@ public partial class AppLauncher : Window
     private readonly AppUsage _usage;
     private readonly DockPreferences _design;
     private readonly TopBarAnchor? _topAnchor;
-    private LauncherSection Section => _topAnchor?.Section ?? LauncherSection.Apps;
+    private readonly LauncherSection? _section;
+    private LauncherSection Section => _section ?? _topAnchor?.Section ?? LauncherSection.Apps;
     private bool ShowsApps => Section is LauncherSection.Apps or LauncherSection.Search;
     private bool SearchExpanded => Section == LauncherSection.Search && Query.Text.Trim().Length > 0;
     private Rect _panelBounds = Rect.Empty;
@@ -44,7 +45,7 @@ public partial class AppLauncher : Window
     internal bool OpenedFrom(DockWindow dock, TopBarAnchor? anchor) => _dock == dock && _topAnchor == anchor;
 
     internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>>? installed, AppUsage usage,
-        DockPreferences design, TopBarAnchor? topAnchor = null)
+        DockPreferences design, TopBarAnchor? topAnchor = null, LauncherSection? section = null)
     {
         _dock = dock;
         _immediate = immediate;
@@ -52,8 +53,10 @@ public partial class AppLauncher : Window
         _usage = usage;
         _design = design;
         _topAnchor = topAnchor;
+        _section = section;
         InitializeComponent();
         ConfigureSection();
+        MixerSection.Visibility = Section == LauncherSection.Audio ? Visibility.Visible : Visibility.Collapsed;
         InitializeGlass();
         if (Section != LauncherSection.Search)
             InitializeSystemControls();
@@ -167,7 +170,7 @@ public partial class AppLauncher : Window
         {
             LauncherSection.Search => SearchExpanded ? 258 : 58,
             LauncherSection.Network => 190,
-            LauncherSection.Audio => 292,
+            LauncherSection.Audio => 580,
             LauncherSection.Controls => 440,
             _ => 400,
         };
@@ -354,6 +357,20 @@ public partial class AppLauncher : Window
         }
         catch (Exception exception) when (exception is System.Runtime.InteropServices.ExternalException or ArgumentException) { }
     }
+
+    private void OnResultMenu(object sender, MouseButtonEventArgs e)
+    {
+        if (ResultAt(e.OriginalSource) is not { Content: LauncherEntry { Pin: { } pin } entry } item) return;
+        var menu = new ContextMenu { Style = (Style)_dock.FindResource("WindowSwitcherMenu"), PlacementTarget = item };
+        var pinned = _dockSessionIsPinned(pin);
+        var toggle = new MenuItem { Header = pinned ? "Desafixar do dock" : "Fixar no dock" };
+        toggle.Click += (_, _) => _dock.SetLauncherPinned(pin, !pinned);
+        menu.Items.Add(toggle);
+        menu.IsOpen = true; e.Handled = true;
+    }
+    private bool _dockSessionIsPinned(DockPin pin) => _dock.IsLauncherPinned(pin);
+
+    private void OnTaskManager(object sender, RoutedEventArgs e) => DesktopCommands.TaskManager();
 
     private void OnIrisOptions(object sender, RoutedEventArgs e) => _dock.OpenOptions();
 
