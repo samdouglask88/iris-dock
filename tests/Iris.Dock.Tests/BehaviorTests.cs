@@ -3,6 +3,32 @@ using Xunit;
 using System.Windows;
 public class BehaviorTests
 {
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void PinnedItemsFollowDockOrderAndIncludeUnrankedPins()
+    {
+        var layout = new DockLayout([new DockPin("A"), new DockPin("B"), new DockPin("C")], ["b", "Running", "A"]);
+        Assert.Equal(new[] { "B", "A", "C" }, layout.OrderedPins().Select(pin => pin.Id));
+        var moved = layout.Move("C", "A", after: false, visible: []).Unpin("B");
+        Assert.Equal(new[] { "C", "A" }, moved.OrderedPins().Select(pin => pin.Id));
+        Assert.Contains("Running", moved.Order);
+        Assert.Equal(3, layout.Pins.Length);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void StartupSignalsOnlyTheRequestedEvent()
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var name = StartupReadiness.EventName(token)!;
+        Assert.Null(StartupReadiness.EventName("old-process"));
+        using var expected = new EventWaitHandle(false, EventResetMode.ManualReset, name);
+        using var other = new EventWaitHandle(false, EventResetMode.ManualReset, StartupReadiness.EventName(Guid.NewGuid().ToString("N")));
+        StartupReadiness.Signal(name);
+        Assert.True(expected.WaitOne(0));
+        Assert.False(other.WaitOne(0));
+    }
+
     [Fact][Trait("Category","Unit")]
     public void ClosingAndReopeningPersistsIntent()
     {

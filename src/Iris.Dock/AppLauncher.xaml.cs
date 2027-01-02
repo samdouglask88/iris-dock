@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,6 +15,7 @@ internal sealed record LauncherEntry(string Id, string Name, string Section, Fun
     string? RegisteredId = null, string? Executable = null, DockPin? Pin = null);
 
 internal enum LauncherSection { Apps, Search, Network, Audio, Controls }
+internal enum SearchFilter { All, Apps, Files, Folders }
 
 internal sealed record TopBarAnchor(TopBarWindow Bar, FrameworkElement Button, LauncherSection Section);
 
@@ -24,6 +25,7 @@ public partial class AppLauncher : Window
     private readonly LauncherEntry[] _immediate;
     private readonly AppUsage _usage;
     private readonly DockPreferences _design;
+    private readonly Func<string, SearchFilter, Task<FileSearchResult[]>> _readFiles;
     private readonly TopBarAnchor? _topAnchor;
     private readonly LauncherSection? _section;
     private LauncherSection Section => _section ?? _topAnchor?.Section ?? LauncherSection.Apps;
@@ -33,26 +35,38 @@ public partial class AppLauncher : Window
     private LauncherEntry[] _installed = [];
     private LauncherEntry[] _entries;
     private readonly ObservableCollection<LauncherEntry> _results = [];
+    private SearchFilter _filter;
+    private string? _searchQuery;
+    private string? _location;
+    private string? _locationType;
+    private FileSearchResult[] _files = [];
+    private bool _searchingFiles;
+    private bool _selectionMoved;
     private int _searchVersion;
+    private int _indexVersion = -1;
     private bool _closed;
     private bool _opening;
     private bool _confirmingPowerAction;
     private LauncherEntry? _pressedResult;
     private Point _pressPosition;
     private bool _draggingResult;
+    private ContextMenu? _resultMenu;
 
     internal DockWindow Dock => _dock;
     internal TopBarWindow? TopBar => _topAnchor?.Bar;
-    internal bool OpenedFrom(DockWindow dock, TopBarAnchor? anchor) => _dock == dock && _topAnchor == anchor;
+    internal bool OpenedFrom(DockWindow dock, TopBarAnchor? anchor, LauncherSection? section = null) =>
+        _dock == dock && _topAnchor == anchor && Section == (section ?? anchor?.Section ?? LauncherSection.Apps);
 
     internal AppLauncher(DockWindow dock, LauncherEntry[] immediate, Task<IReadOnlyList<InstalledApp>>? installed, AppUsage usage,
-        DockPreferences design, TopBarAnchor? topAnchor = null, LauncherSection? section = null)
+        DockPreferences design, TopBarAnchor? topAnchor = null, LauncherSection? section = null,
+        Func<string, SearchFilter, Task<FileSearchResult[]>>? readFiles = null)
     {
         _dock = dock;
         _immediate = immediate;
         _entries = immediate;
         _usage = usage;
         _design = design;
+        _readFiles = readFiles ?? SearchActions.FilesAsync;
         _topAnchor = topAnchor;
         _section = section;
         InitializeComponent();
@@ -104,7 +118,8 @@ public partial class AppLauncher : Window
         };
         Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            if (!_closed && !IsActive && !_changingRadio && !_draggingResult && !_confirmingPowerAction)
+            if (!_closed && !IsActive && !_changingRadio && !_draggingResult && !_confirmingPowerAction &&
+                _resultMenu is not { IsOpen: true })
                 Close();
         });
         Closed += (_, _) => _closed = true;
@@ -117,7 +132,7 @@ public partial class AppLauncher : Window
             return;
         if (Section == LauncherSection.Search)
         {
-            Title = "Buscar aplicativos";
+            Title = "Buscar apps, arquivos e pastas";
             AppsHeading.Visibility = ControlCard.Visibility = Visibility.Collapsed;
             AppsWidth.Width = new GridLength(1, GridUnitType.Star);
             SeparatorWidth.Width = ControlsWidth.Width = new GridLength(0);
@@ -169,7 +184,7 @@ public partial class AppLauncher : Window
         var room = _topAnchor is null ? anchor.Y - work.Top : work.Bottom - anchor.Y;
         var maxHeight = Section switch
         {
-            LauncherSection.Search => SearchExpanded ? 258 : 58,
+            LauncherSection.Search => SearchExpanded ? 318 : 58,
             LauncherSection.Network => 190,
             LauncherSection.Audio => 580,
             LauncherSection.Controls => 440,
@@ -198,14 +213,44 @@ public partial class AppLauncher : Window
     private void UpdateResults()
     {
         var query = Query.Text.Trim();
+        var newQuery = !string.Equals(query, _searchQuery, StringComparison.Ordinal);
+        if (newQuery)
+        {
+            _searchQuery = query;
+            _location = query.Length == 0 ? null : SearchActions.ResolveLocation(query);
+            _locationType = _location switch
+            {
+                null => null,
+                string path when path.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) => "Configuração",
+                string path when path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || Directory.Exists(path) => "Pasta",
+                _ => "Arquivo",
+            };
+            _files = [];
+            _searchVersion++;
+            _searchingFiles = false;
+            _selectionMoved = false;
+        }
+        if (query.Length >= 2 && _location is null && _filter != SearchFilter.Apps && !_searchingFiles && _indexVersion != _searchVersion)
+        {
+            _indexVersion = _searchVersion;
+            _searchingFiles = true;
+            _ = ReadFileResults(query, _filter, _searchVersion);
+        }
+        ShowResults(query);
+    }
+
+    private void ShowResults(string query)
+    {
         Placeholder.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchFilters.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ExplorerSearch.Visibility = query.Length > 0 && _filter != SearchFilter.Apps
+            ? Visibility.Visible : Visibility.Collapsed;
         var searchOnly = Section == LauncherSection.Search;
         if (searchOnly)
         {
             Results.Visibility = SearchExpanded ? Visibility.Visible : Visibility.Collapsed;
             SearchRow.Margin = SearchExpanded ? new Thickness(0, 0, 0, 8) : new Thickness(0);
         }
-        var comparer = CultureInfo.CurrentCulture.CompareInfo;
         var frequent = !searchOnly && query.Length == 0 ? _entries
             .Select(app => (App: app, Rank: Rank(app)))
             .Where(item => item.Rank.Count > 0)
@@ -214,37 +259,81 @@ public partial class AppLauncher : Window
             .DistinctBy(item => item.App.Name, StringComparer.CurrentCultureIgnoreCase)
             .Take(5).Select(item => item.App with { Section = "Frequente" }).ToArray() : [];
         UsageHeading.Visibility = frequent.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var matches = (searchOnly && query.Length == 0 ? Enumerable.Empty<LauncherEntry>() : frequent.Concat(_entries))
-            .DistinctBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Where(app => query.Length == 0 ||
-                comparer.IndexOf(app.Name, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+        var selection = _selectionMoved ? (Results.SelectedItem as LauncherEntry)?.Id : null;
+        var matches = query.Length == 0
+            ? searchOnly ? [] : frequent.Concat(_entries).DistinctBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase).ToArray()
+            : SearchMatches(query);
         _results.Clear();
         foreach (var app in matches)
-            _results.Add(searchOnly ? app with { Section = "" } : app);
-        var version = ++_searchVersion;
-        if (query.Length > 0)
-        {
-            var location = SearchActions.ResolveLocation(query);
-            if (location is not null)
-                _results.Insert(0, new LauncherEntry("location:"+location, "Abrir " + query, "Pasta ou endereço", () => {DesktopCommands.Open(location);return Task.CompletedTask;}));
-            _results.Add(new LauncherEntry("windows-search:"+query,"Pesquisar arquivos no Windows", "Todo o computador", () => {DesktopCommands.Open(SearchActions.WindowsSearchUri(query));return Task.CompletedTask;}));
-            if(location is null && query.Length >= 2) _ = AppendFileResults(query,version);
-        }
+            _results.Add(app);
+        Results.IsTabStop = _results.Count > 0;
         Empty.Visibility = _results.Count == 0 && (!searchOnly || SearchExpanded) ? Visibility.Visible : Visibility.Collapsed;
-        Results.SelectedIndex = _results.Count > 0 ? 0 : -1;
+        Empty.Text = query.Length == 0 ? "Nenhum aplicativo encontrado." :
+            _searchingFiles && _filter != SearchFilter.Apps ? "Consultando o índice do Windows…" : "Nenhum resultado encontrado.";
+        Results.SelectedItem = selection is null ? _results.FirstOrDefault() :
+            _results.FirstOrDefault(entry => DockLayout.Keys.Equals(entry.Id, selection)) ?? _results.FirstOrDefault();
     }
 
-    private async Task AppendFileResults(string query,int version)
+    private LauncherEntry[] SearchMatches(string query)
+    {
+        var apps = _filter is SearchFilter.All or SearchFilter.Apps
+            ? _entries.DistinctBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(app => app with { Section = app.Section == "Sistema" ? "Sistema" : "App" })
+            : Enumerable.Empty<LauncherEntry>();
+        var files = _files.Where(file => _filter == SearchFilter.All ||
+            (_filter == SearchFilter.Folders && file.IsFolder) || (_filter == SearchFilter.Files && !file.IsFolder))
+            .DistinctBy(file => file.Path, DockLayout.Keys)
+            .Select(file => LocationEntry(file.Name, file.Path, file.IsFolder ? "Pasta" : "Arquivo"));
+        var ranked = apps.Concat(files)
+            .Select(entry => (Entry: entry, Rank: SearchActions.MatchRank(entry.Name, query)))
+            .Where(result => result.Rank != int.MaxValue || result.Entry.Id.StartsWith("file:", StringComparison.Ordinal))
+            .OrderBy(result => result.Rank)
+            .Select(result => result.Entry);
+        if (_location is { } location && _locationType is { } type &&
+            (_filter == SearchFilter.All || (_filter == SearchFilter.Folders && type == "Pasta") ||
+                (_filter == SearchFilter.Files && type == "Arquivo")))
+        {
+            ranked = ranked.Prepend(LocationEntry("Abrir " + query, location, type, direct: true));
+        }
+        return ranked.ToArray();
+    }
+
+    private static LauncherEntry LocationEntry(string name, string path, string section, bool direct = false) =>
+        new((direct ? "location:" : "file:") + path, name, section,
+            () => { DesktopCommands.Open(path); return Task.CompletedTask; },
+            ShellIcon: direct ? null : new Lazy<Task<ImageSource?>>(() => ShellIcons.LoadFileAsync(path)), Executable: path);
+
+    private async Task ReadFileResults(string query, SearchFilter filter, int version)
     {
         await Task.Delay(300);
-        if(_closed || version != _searchVersion) return;
-        var files = await SearchActions.FilesAsync(query);
-        if(_closed || version != _searchVersion) return;
-        foreach(var file in files)
+        if (_closed || version != _searchVersion)
+            return;
+        var files = await _readFiles(query, filter);
+        if (_closed || version != _searchVersion)
+            return;
+        _files = files;
+        _searchingFiles = false;
+        ShowResults(query);
+    }
+
+    private void OnSearchFilter(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string tag } && Enum.TryParse<SearchFilter>(tag, out var filter) && filter != _filter)
         {
-            var path=file.Path;
-            _results.Insert(Math.Max(0,_results.Count-1),new LauncherEntry("file:"+path,file.Name,"Arquivo",()=>{DesktopCommands.Open(path);return Task.CompletedTask;},ShellIcon:new Lazy<Task<ImageSource?>>(()=>ShellIcons.LoadFileAsync(path))));
+            _filter = filter;
+            _selectionMoved = false;
+            _searchVersion++;
+            _files = [];
+            _searchingFiles = false;
+            if (ExplorerSearch is not null)
+                UpdateResults();
         }
+    }
+
+    private void OnExplorerSearch(object sender, RoutedEventArgs e)
+    {
+        if (_searchQuery is { Length: > 0 } query)
+            DesktopCommands.Open(SearchActions.WindowsSearchUri(query));
     }
 
     private LauncherEntry[] MergeRegisteredApps()
@@ -300,8 +389,15 @@ public partial class AppLauncher : Window
                 break;
             case Key.Up or Key.Down when Query.IsKeyboardFocused && _results.Count > 0:
                 e.Handled = true;
+                _selectionMoved = true;
                 Results.SelectedIndex = Math.Clamp(Results.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, _results.Count - 1);
                 Results.ScrollIntoView(Results.SelectedItem);
+                break;
+            case Key.Apps or Key.F10 when Results.IsKeyboardFocusWithin &&
+                (e.Key == Key.Apps || Keyboard.Modifiers == ModifierKeys.Shift) &&
+                Results.SelectedItem is LauncherEntry { Pin: { } pin } selected:
+                e.Handled = true;
+                ShowResultMenu(pin, (FrameworkElement?)Results.ItemContainerGenerator.ContainerFromItem(selected) ?? Results);
                 break;
         }
     }
@@ -314,6 +410,7 @@ public partial class AppLauncher : Window
         if (ResultAt(e.OriginalSource) is not { Content: LauncherEntry entry } item)
             return;
         _pressedResult = entry;
+        _selectionMoved = true;
         _pressPosition = e.GetPosition(Results);
         if (entry.Pin is not null && Mouse.Capture(Results, CaptureMode.SubTree))
         {
@@ -383,15 +480,23 @@ public partial class AppLauncher : Window
 
     private void OnResultMenu(object sender, MouseButtonEventArgs e)
     {
-        if (ResultAt(e.OriginalSource) is not { Content: LauncherEntry { Pin: { } pin } entry } item) return;
-        var menu = new ContextMenu { Style = (Style)_dock.FindResource("WindowSwitcherMenu"), PlacementTarget = item };
-        var pinned = _dockSessionIsPinned(pin);
+        if (ResultAt(e.OriginalSource) is not { Content: LauncherEntry { Pin: { } pin } } item)
+            return;
+        e.Handled = true;
+        ShowResultMenu(pin, item);
+    }
+
+    private void ShowResultMenu(DockPin pin, FrameworkElement anchor)
+    {
+        var menu = new ContextMenu { Style = (Style)_dock.FindResource("WindowSwitcherMenu"), PlacementTarget = anchor };
+        _resultMenu = menu;
+        menu.Closed += (_, _) => _resultMenu = null;
+        var pinned = _dock.IsLauncherPinned(pin);
         var toggle = new MenuItem { Header = pinned ? "Desafixar do dock" : "Fixar no dock" };
         toggle.Click += (_, _) => _dock.SetLauncherPinned(pin, !pinned);
         menu.Items.Add(toggle);
-        menu.IsOpen = true; e.Handled = true;
+        menu.IsOpen = true;
     }
-    private bool _dockSessionIsPinned(DockPin pin) => _dock.IsLauncherPinned(pin);
 
     private void OnTaskManager(object sender, RoutedEventArgs e) => DesktopCommands.TaskManager();
 

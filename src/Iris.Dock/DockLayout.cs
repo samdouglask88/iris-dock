@@ -94,6 +94,12 @@ internal sealed record DockLayout(DockPin[] Pins, string[] Order)
         ? this with { Pins = Pins.Where(item => !Keys.Equals(item.Id, id)).ToArray() }
         : this;
 
+    internal IEnumerable<DockPin> OrderedPins()
+    {
+        var pinsById = Pins.ToDictionary(pin => pin.Id, Keys);
+        return ExtendOrder([]).Select(id => pinsById.GetValueOrDefault(id)).OfType<DockPin>();
+    }
+
     public DockLayout Pin(DockPin pin, IEnumerable<string> visible) => Pins.Any(item => Keys.Equals(item.Id, pin.Id))
         ? this : new DockLayout([.. Pins, pin], ExtendOrder(visible.Append(pin.Id)).ToArray());
 

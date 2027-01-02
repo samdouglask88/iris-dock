@@ -16,7 +16,8 @@ internal static class Program
             EnsureRunning();
             return;
         }
-        if (args.Length != 0)
+        var readyEvent = args is ["--startup-ready", var token] ? StartupReadiness.EventName(token) : null;
+        if (args.Length != 0 && readyEvent is null)
         {
             TaskbarReplacement.RunWatchdog(args);
             return;
@@ -38,7 +39,7 @@ internal static class Program
             }
 
             session = new DockSession();
-            session.Start();
+            session.Start(readyEvent is null ? null : () => StartupReadiness.Signal(readyEvent));
         };
         try { app.Run(); }
         finally { session?.Dispose(); }

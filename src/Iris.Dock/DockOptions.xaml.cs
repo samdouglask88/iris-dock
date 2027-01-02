@@ -14,6 +14,11 @@ public partial class DockOptions : Window
     private readonly DockPreferences _original;
     private readonly bool _originalStartWithWindows;
     private readonly Func<DisplayMonitor, TopBarVisibility> _topBarState;
+    private readonly DockLayout _originalLayout;
+    private readonly Action<DockLayout> _applyLayout;
+    private readonly Dictionary<string, string> _pinNames;
+    private readonly Stack<(DockLayout Layout, string SelectedId)> _pinUndo = [];
+    private DockLayout _draftLayout;
     private readonly List<MonitorChoice> _monitorChoices = [];
     private string[] _disconnected = [];
     private bool _followsPrimary;
@@ -21,13 +26,18 @@ public partial class DockOptions : Window
     private double? _previewLocation;
 
     internal DockOptions(DockPreferences preferences, Action<DockPreferences> apply, IReadOnlyList<ImageSource> icons,
-        IReadOnlyList<DisplayMonitor> monitors, Func<DisplayMonitor, TopBarVisibility> topBarState)
+        IReadOnlyList<DisplayMonitor> monitors, Func<DisplayMonitor, TopBarVisibility> topBarState,
+        DockLayout layout, IReadOnlyList<PinnedApp> pinnedApps, Action<DockLayout> applyLayout)
     {
         _original = preferences with { DesignVersion = 1 };
         _originalStartWithWindows = WindowsStartup.IsEnabled;
         _apply = apply;
         _topBarState = topBarState;
+        _originalLayout = _draftLayout = layout;
+        _applyLayout = applyLayout;
+        _pinNames = pinnedApps.ToDictionary(app => app.Id, app => app.Name, DockLayout.Keys);
         InitializeComponent();
+        LoadPinnedItems();
         LoadMonitorChoices(monitors);
         LoadPreviewIcons(icons);
         LoadFields(preferences, _originalStartWithWindows);
@@ -47,6 +57,7 @@ public partial class DockOptions : Window
         AnimateWindows.IsChecked = preferences.AnimateWindows;
         ReplaceTaskbar.IsChecked = preferences.ReplaceTaskbar;
         StartWithWindows.IsChecked = startWithWindows;
+        SearchShortcutChoice.SelectedValue = preferences.SearchShortcut.ToString();
         StartupError.Visibility = Visibility.Collapsed;
         _followsPrimary = preferences.TopBarMonitors is null;
         _disconnected = (preferences.TopBarMonitors ?? []).Except(_monitorChoices.Select(choice => choice.Monitor.PreferenceId),
@@ -67,6 +78,7 @@ public partial class DockOptions : Window
         GlassCorners = (int)GlassCorners.Value,
         AnimateWindows = AnimateWindows.IsChecked == true,
         ReplaceTaskbar = ReplaceTaskbar.IsChecked == true,
+        SearchShortcut = Enum.Parse<SearchShortcut>((string)SearchShortcutChoice.SelectedValue),
         TopBarMonitors = TopBarSelection(),
     };
 
@@ -118,6 +130,8 @@ public partial class DockOptions : Window
 
     private void ToggleChanged(object sender, RoutedEventArgs e) => UpdateDraft();
 
+    private void SearchShortcutChanged(object sender, SelectionChangedEventArgs e) => UpdateDraft();
+
     private void UpdateDraft()
     {
         if (_loading)
@@ -125,7 +139,8 @@ public partial class DockOptions : Window
 
         var draft = Draft();
         var startupChanged = (StartWithWindows.IsChecked == true) != _originalStartWithWindows;
-        DirtyState.Visibility = draft == _original && !startupChanged ? Visibility.Collapsed : Visibility.Visible;
+        DirtyState.Visibility = draft == _original && !startupChanged && _draftLayout == _originalLayout
+            ? Visibility.Collapsed : Visibility.Visible;
         UpdateDockPreview(draft);
         UpdatePanelPreview(draft);
         UpdateMonitorHints();
@@ -240,6 +255,91 @@ public partial class DockOptions : Window
 
     private void RestoreDefaults(object sender, RoutedEventArgs e) => LoadFields(new DockPreferences(), startWithWindows: false);
 
+    private void LoadPinnedItems(string? selectedId = null, int fallbackIndex = 0)
+    {
+        var keepFocus = PinnedList.IsKeyboardFocusWithin;
+        var items = _draftLayout.OrderedPins()
+            .Select(pin => new PinnedItem(pin.Id, _pinNames.GetValueOrDefault(pin.Id) ?? pin.Name ?? pin.Id)).ToArray();
+        PinnedList.ItemsSource = items;
+        var selected = Array.FindIndex(items, item => DockLayout.Keys.Equals(item.Id, selectedId));
+        PinnedList.SelectedIndex = selected >= 0 ? selected : Math.Min(fallbackIndex, items.Length - 1);
+        if (PinnedList.SelectedItem is { } item)
+            PinnedList.ScrollIntoView(item);
+        if (keepFocus)
+            PinnedList.Focus();
+        NoPins.Visibility = items.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePinnedCommands();
+    }
+
+    private void PinnedSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePinnedCommands();
+
+    private void UpdatePinnedCommands()
+    {
+        if (UndoPinChange is null)
+            return;
+        var index = PinnedList.SelectedIndex;
+        MovePinUp.IsEnabled = index > 0;
+        MovePinDown.IsEnabled = index >= 0 && index < PinnedList.Items.Count - 1;
+        RemovePin.IsEnabled = index >= 0;
+        UndoPinChange.IsEnabled = _pinUndo.Count > 0;
+    }
+
+    private void MovePinnedItem(object sender, RoutedEventArgs e) =>
+        MovePinnedItem(((Button)sender).Tag is "-1" ? -1 : 1);
+
+    private void MovePinnedItem(int offset)
+    {
+        if (PinnedList.SelectedItem is not PinnedItem selected)
+            return;
+        var target = PinnedList.SelectedIndex + offset;
+        if (target < 0 || target >= PinnedList.Items.Count)
+            return;
+        var anchor = (PinnedItem)PinnedList.Items[target];
+        ChangePinnedLayout(_draftLayout.Move(selected.Id, anchor.Id, offset > 0, []), selected, selected.Id,
+            target, $"{selected.Name} foi movido.");
+    }
+
+    private void RemovePinnedItem(object sender, RoutedEventArgs e) => RemovePinnedItem();
+
+    private void RemovePinnedItem()
+    {
+        if (PinnedList.SelectedItem is PinnedItem selected)
+            ChangePinnedLayout(_draftLayout.Unpin(selected.Id), selected, null, PinnedList.SelectedIndex,
+                $"{selected.Name} será desafixado ao salvar.");
+    }
+
+    private void ChangePinnedLayout(DockLayout layout, PinnedItem selected, string? nextId, int nextIndex, string feedback)
+    {
+        if (layout == _draftLayout)
+            return;
+        _pinUndo.Push((_draftLayout, selected.Id));
+        _draftLayout = layout;
+        LoadPinnedItems(nextId, nextIndex);
+        PinFeedback.Text = feedback;
+        UpdateDraft();
+    }
+
+    private void UndoPinnedItem(object sender, RoutedEventArgs e)
+    {
+        if (!_pinUndo.TryPop(out var previous))
+            return;
+        _draftLayout = previous.Layout;
+        LoadPinnedItems(previous.SelectedId);
+        PinFeedback.Text = "Alteração desfeita.";
+        UpdateDraft();
+    }
+
+    private void PinnedListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None)
+            RemovePinnedItem();
+        else if (e.Key is Key.Up or Key.Down && Keyboard.Modifiers == ModifierKeys.Control)
+            MovePinnedItem(e.Key == Key.Up ? -1 : 1);
+        else
+            return;
+        e.Handled = true;
+    }
+
     private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
     private void Save(object sender, RoutedEventArgs e)
@@ -253,8 +353,11 @@ public partial class DockOptions : Window
         }
 
         _apply(Draft());
+        if (_draftLayout != _originalLayout)
+            _applyLayout(_draftLayout);
         Close();
     }
 
     private sealed record MonitorChoice(DisplayMonitor Monitor, CheckBox Check, TextBlock Status);
+    private sealed record PinnedItem(string Id, string Name);
 }

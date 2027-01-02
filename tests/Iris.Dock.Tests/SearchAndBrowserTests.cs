@@ -3,6 +3,24 @@ using Xunit;
 using System.IO;
 public class SearchAndBrowserTests
 {
+    [Theory]
+    [InlineData("Calculadora", "calculadora", 0)]
+    [InlineData("Bloco de Notas", "bloco", 1)]
+    [InlineData("Plano de negócios", "negocios", 2)]
+    [InlineData("Bloco de Notas", "notas bloco", 3)]
+    [InlineData("Explorador", "calculadora", int.MaxValue)]
+    [Trait("Category", "Unit")]
+    public void SearchRanksNamesByRelevance(string name, string query, int rank) =>
+        Assert.Equal(rank, SearchActions.MatchRank(name, query));
+
+    [Theory]
+    [InlineData("file:///C:/Start%20Menu/Programs", @"C:\Start Menu\Programs")]
+    [InlineData("file:C:/Start Menu/Programs", @"C:\Start Menu\Programs")]
+    [InlineData("mapi://index/message", null)]
+    [Trait("Category", "Unit")]
+    public void IndexedFilesOpenThroughTheirCanonicalPath(string itemUrl, string? expected) =>
+        Assert.Equal(expected, SearchActions.IndexedFilePath(itemUrl));
+
     [Fact][Trait("Category","Unit")]
     public void EnvironmentPathOpensExistingRoamingDirectory() => Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),SearchActions.ResolveLocation("%appdata%"));
     [Fact][Trait("Category","Unit")]
@@ -52,5 +70,16 @@ public class SearchAndBrowserTests
         Assert.NotEmpty(files); // Integration host requires Windows Search with indexed shortcuts.
         Assert.InRange(files.Length,1,15);
         Assert.All(files,f=>Assert.False(string.IsNullOrWhiteSpace(f.Path)));
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task IndexSeparatesFilesAndFolders()
+    {
+        var folders = await SearchActions.FilesAsync("Programs", SearchFilter.Folders);
+        var files = await SearchActions.FilesAsync(".lnk", SearchFilter.Files);
+        Assert.Contains(folders, folder => folder.IsFolder && Directory.Exists(folder.Path));
+        Assert.NotEmpty(files);
+        Assert.All(files, file => Assert.False(file.IsFolder));
     }
 }

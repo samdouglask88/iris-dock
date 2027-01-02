@@ -401,6 +401,35 @@
           </StackPanel>
         </TabItem>
 
+        <TabItem x:Name="PinnedTab" Header="Atalhos fixados" Tag="&#xE718;" Style="{StaticResource NavItem}">
+          <StackPanel>
+            <TextBlock Text="Atalhos fixados" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource SectionCard}">
+              <StackPanel>
+                <ListBox x:Name="PinnedList" DisplayMemberPath="Name" MaxHeight="280" MinHeight="56"
+                         Background="#FF182635" BorderBrush="{StaticResource Line}" Foreground="{StaticResource Ink}"
+                         AutomationProperties.Name="Atalhos fixados no dock"
+                         AutomationProperties.HelpText="Use Ctrl e seta para cima ou para baixo para mover. Delete remove o atalho selecionado."
+                         SelectionChanged="PinnedSelectionChanged" PreviewKeyDown="PinnedListKeyDown" />
+                <TextBlock x:Name="NoPins" Text="Nenhum atalho fixado." Margin="0,8,0,0"
+                           Foreground="{StaticResource Muted}" Visibility="Collapsed" />
+                <WrapPanel Margin="0,10,0,0">
+                  <Button x:Name="MovePinUp" Content="Mover para cima" Style="{StaticResource Action}" Margin="0,0,6,6"
+                          Tag="-1" Click="MovePinnedItem" />
+                  <Button x:Name="MovePinDown" Content="Mover para baixo" Style="{StaticResource Action}" Margin="0,0,6,6"
+                          Tag="1" Click="MovePinnedItem" />
+                  <Button x:Name="RemovePin" Content="Desafixar" Style="{StaticResource Action}" Margin="0,0,6,6"
+                          Click="RemovePinnedItem" />
+                  <Button x:Name="UndoPinChange" Content="Desfazer" Style="{StaticResource Action}" Margin="0,0,6,6"
+                          Click="UndoPinnedItem" />
+                </WrapPanel>
+                <TextBlock x:Name="PinFeedback" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </TabItem>
+
         <TabItem x:Name="BehaviorTab" Header="Comportamento" Tag="&#xE9D9;" Style="{StaticResource NavItem}">
           <StackPanel>
             <TextBlock Text="Comportamento" Style="{StaticResource SectionTitle}" />
@@ -417,6 +446,15 @@
                 <TextBlock x:Name="StartupError" Text="O Íris não conseguiu atualizar a inicialização do Windows. Tente salvar novamente."
                            Margin="0,6,0,0" Foreground="#FFFFBCB2" TextWrapping="Wrap" Visibility="Collapsed"
                            AutomationProperties.LiveSetting="Polite" />
+                <Border Height="1" Background="{StaticResource Line}" Margin="0,8" />
+                <TextBlock Text="Atalho global da busca" FontWeight="SemiBold" />
+                <ComboBox x:Name="SearchShortcutChoice" SelectedValuePath="Tag" SelectionChanged="SearchShortcutChanged"
+                          AutomationProperties.Name="Atalho global da busca" HorizontalAlignment="Left" Margin="0,6,0,0"
+                          Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
+                  <ComboBoxItem Content="Desativado" Tag="None" />
+                  <ComboBoxItem Content="Ctrl + Alt + Espaço" Tag="CtrlAltSpace" />
+                  <ComboBoxItem Content="Ctrl + Shift + Espaço" Tag="CtrlShiftSpace" />
+                </ComboBox>
                 <Border Height="1" Background="{StaticResource Line}" Margin="0,8" />
                 <CheckBox x:Name="AnimateWindows" Style="{StaticResource SettingSwitch}" Checked="ToggleChanged"
                           Unchecked="ToggleChanged" AutomationProperties.Name="Animar janelas">
@@ -454,9 +492,9 @@
       <Border Grid.Row="2" Background="#FF182635" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
               CornerRadius="0,0,12,12" Padding="15,0">
         <DockPanel LastChildFill="True" VerticalAlignment="Center">
-          <Button DockPanel.Dock="Left" Style="{StaticResource Action}" Content="Restaurar padrões"
+          <Button DockPanel.Dock="Left" Style="{StaticResource Action}" Content="Restaurar preferências"
                   Background="Transparent" Click="RestoreDefaults" />
-          <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Salvar" IsDefault="True"
+          <Button x:Name="SaveOptions" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Salvar" IsDefault="True"
                   Click="Save" Background="{StaticResource Accent}" BorderBrush="{StaticResource Accent}" Foreground="#FF112B3B" />
           <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Cancelar" IsCancel="True" Margin="0,0,8,0" />
           <TextBlock x:Name="DirtyState" Text="Alterações pendentes" Foreground="{StaticResource Muted}"

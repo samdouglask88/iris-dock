@@ -10,7 +10,9 @@ Dock flutuante e barra superior opcional para Windows, feitos em C# e WPF.
 
 ## Painel e vidro adaptável
 
-Abra o painel pelo **símbolo do Windows no dock**, pela **tecla Win** enquanto o Íris substitui a barra do Windows, ou pelo **ícone do Íris na barra superior**. A cada abertura, o painel desfoca a área atrás dele e aproveita a cor do fundo. O GIF alterna duas capturas reais do painel. [Imagem pelo dock](docs/media/painel-dock.png) · [Imagem pelo topo](docs/media/painel-barra-superior.png)
+Abra o painel pelo **símbolo do Windows no dock** ou pela **tecla Win** enquanto o Íris substitui a barra do Windows. A cada abertura, o painel desfoca a área atrás dele e aproveita a cor do fundo. O GIF alterna duas capturas reais do painel. [Imagem pelo dock](docs/media/painel-dock.png)
+
+**Buscar**, na barra superior, abre um campo compacto. Ao digitar, você pode filtrar por apps, arquivos ou pastas. Correspondências exatas aparecem primeiro, e **Pesquisar no Explorador** fica disponível como ação separada. Em **Configurações → Comportamento**, você pode escolher um atalho global para abrir essa busca.
 
 O painel reúne busca de aplicativos, apps mais usados e controles do sistema. Clique em **Volume** para trocar a saída de áudio. A disponibilidade do brilho, do Wi-Fi e do Bluetooth depende do hardware reconhecido pelo Windows.
 Em **Energia**, use **Bloquear**, **Suspender**, **Reiniciar** ou **Desligar**. O Íris pede confirmação antes de suspender, reiniciar ou desligar.
@@ -24,6 +26,8 @@ Clique no ícone do app ativo para minimizar a janela. Clique de novo para resta
 Um traço indica o app ativo, e os pontos indicam os outros apps abertos. O Íris abre um dock transparente e sem moldura em cada monitor, com os atalhos fixos e os apps com janelas naquela tela. Cada dock se ajusta à escala do monitor e reserva sua própria faixa para as janelas maximizadas quando a barra original está recolhida.
 
 Clique com o botão direito em um app para **Fixar no dock** ou **Desafixar do dock**. Arraste os ícones para mudar de posição ou, com um ícone em foco, use **Ctrl + ←** ou **Ctrl + →**. A lista de apps fixados e a ordem são compartilhadas entre os monitores e salvas a cada mudança.
+
+Em **Configurações → Atalhos fixados**, você pode ver a lista completa, mover itens, desafixar e desfazer as mudanças antes de salvar.
 
 Para adicionar um app, arraste um resultado da busca do Íris para o dock. Você também pode arrastar um executável `.exe` ou um atalho `.lnk` do Explorador. Solte o item na posição indicada pela marca entre os ícones.
 
@@ -49,7 +53,7 @@ Enquanto a substituição está ativa, o Íris oculta as barras do Windows em to
 
 Baixe `IrisDock.exe` na [página de releases](https://github.com/samdouglask88/iris-dock/releases/latest) e abra o arquivo. A versão portátil inclui o runtime .NET.
 
-O pacote `IrisDock-0.2.1-Windows-x64.zip` também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock`, guarda uma cópia do executável anterior e abre o Íris ao terminar.
+O pacote também contém `Install-IrisDock.ps1`. Extraia o ZIP e execute o script no PowerShell para instalar ou atualizar o Íris em `%LOCALAPPDATA%\Programs\Íris Dock`. Ele preserva as preferências em `%LOCALAPPDATA%\IrisDock` e espera o dock confirmar que iniciou. Se a atualização falhar, o script restaura o executável anterior.
 
 Na primeira abertura, consulte os [termos de uso](docs/TERMOS.txt), as [licenças do executável](docs/LICENCAS.txt) e o [aviso de privacidade](docs/PRIVACIDADE.txt). O Íris só inicia o dock depois do aceite.
 

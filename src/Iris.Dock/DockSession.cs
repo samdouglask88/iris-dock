@@ -14,6 +14,7 @@ internal sealed class DockSession : IDisposable
     private readonly DispatcherTimer _topBarStatus = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly MinimizeEvents _windowEvents;
     private readonly WindowsKeyTap _windowsKey;
+    private readonly SearchHotKey _searchHotKey;
     private readonly System.Windows.Forms.NotifyIcon _tray;
     private readonly System.Drawing.Icon _trayIcon;
     private readonly IReadOnlyList<PinnedApp> _defaults = PinnedApp.CreateDefaults();
@@ -25,15 +26,18 @@ internal sealed class DockSession : IDisposable
     private AppLauncher? _launcher;
     private DockWindow? _closedLauncherDock;
     private TopBarAnchor? _closedLauncherAnchor;
+    private LauncherSection? _closedLauncherSection;
     private long _launcherClosedAt;
     private TaskbarReplacement? _replacement;
     private bool _ownsTaskbars;
     private bool _disposed;
     private bool _topBarRefreshQueued;
+    private Action? _whenReady;
 
-    public DockSession()
+    public DockSession(DockPreferences? preferences = null, DockLayout? layout = null)
     {
-        _layout = DockLayout.Load(_defaults);
+        Preferences = preferences ?? DockPreferences.Load();
+        _layout = layout ?? DockLayout.Load(_defaults);
         PinnedApps = ResolvePins();
         _windowEvents = new MinimizeEvents((handle, minimize) => Application.Current.Dispatcher.BeginInvoke(
             DispatcherPriority.Input, () =>
@@ -42,6 +46,7 @@ internal sealed class DockSession : IDisposable
                     ForWindow(handle)?.OnSystemTransition(handle, minimize);
             }), handle => { ActiveWindow = handle; QueueTopBarRefresh(); });
         _windowsKey = new WindowsKeyTap(Application.Current.Dispatcher, () => _ownsTaskbars, OnWindowsKey);
+        _searchHotKey = new SearchHotKey(OpenSearchFromHotKey);
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Opções do Íris", null, (_, _) => ShowOptions());
         menu.Items.Add("Fechar Íris Dock", null, (_, _) => Exit());
@@ -62,7 +67,7 @@ internal sealed class DockSession : IDisposable
 
     public nint ActiveWindow { get; private set; }
     public bool IsReplacingTaskbar => _replacement is not null;
-    public DockPreferences Preferences { get; private set; } = DockPreferences.Load();
+    public DockPreferences Preferences { get; private set; }
     public IReadOnlyList<PinnedApp> PinnedApps { get; private set; }
     public IReadOnlyList<string> AppOrder => _layout.Order;
     internal DockPin? DraggedApp { get; private set; }
@@ -201,7 +206,8 @@ internal sealed class DockSession : IDisposable
         }
 
         var icons = (ForWindow(DesktopWindows.Foreground) ?? _docks.Values.FirstOrDefault())?.PreviewIcons() ?? [];
-        var options = new DockOptions(Preferences, ApplyPreferences, icons, DisplayMonitor.All(), TopBarState);
+        var options = new DockOptions(Preferences, ApplyPreferences, icons, DisplayMonitor.All(), TopBarState,
+            _layout, PinnedApps, SetLayout);
         _options = options;
         options.Closed += (_, _) => _options = null;
         options.ShowDialog();
@@ -209,6 +215,11 @@ internal sealed class DockSession : IDisposable
 
     private void ApplyPreferences(DockPreferences preferences)
     {
+        if (!_searchHotKey.TrySet(preferences.SearchShortcut))
+        {
+            preferences = preferences with { SearchShortcut = Preferences.SearchShortcut };
+            NotifySearchShortcutUnavailable();
+        }
         Preferences = preferences;
         foreach (var dock in _docks.Values)
             dock.UpdateAppearance();
@@ -229,31 +240,45 @@ internal sealed class DockSession : IDisposable
             ToggleLauncher(dock);
     }
 
-    public void ToggleLauncher(DockWindow dock, TopBarAnchor? topAnchor = null)
+    private void OpenSearchFromHotKey()
     {
-        if (_disposed)
+        var dock = ForWindow(DesktopWindows.Foreground) ?? _docks.Values.FirstOrDefault(candidate => candidate.IsVisible);
+        if (dock is { IsVisible: true })
+            ToggleLauncher(dock, section: LauncherSection.Search);
+    }
+
+    private void NotifySearchShortcutUnavailable()
+    {
+        foreach (var dock in _docks.Values.Where(dock => dock.IsVisible))
+            dock.Notify("O atalho da busca está em uso. Escolha outra combinação nas configurações.");
+    }
+
+    public void ToggleLauncher(DockWindow dock, TopBarAnchor? topAnchor = null, LauncherSection? section = null)
+    {
+        if (_disposed || _options is not null)
             return;
         if (_launcher is { } previous)
         {
-            var sameButton = previous.OpenedFrom(dock, topAnchor);
+            var sameButton = previous.OpenedFrom(dock, topAnchor, section);
             previous.Close();
             if (sameButton)
                 return;
         }
         // A click on the dock can deactivate the panel before its click handler runs.
-        else if (_closedLauncherDock == dock && _closedLauncherAnchor == topAnchor &&
+        else if (_closedLauncherDock == dock && _closedLauncherAnchor == topAnchor && _closedLauncherSection == section &&
             Environment.TickCount64 - _launcherClosedAt < 220)
             return;
 
-        var showApps = topAnchor is null or { Section: LauncherSection.Search };
+        var showApps = (section ?? topAnchor?.Section ?? LauncherSection.Apps) is LauncherSection.Apps or LauncherSection.Search;
         var launcher = new AppLauncher(dock, showApps ? LauncherEntries(dock) : [],
-            showApps ? InstalledApps.ReadAsync() : null, _usage, Preferences, topAnchor);
+            showApps ? InstalledApps.ReadAsync() : null, _usage, Preferences, topAnchor, section);
         _launcher = launcher;
         launcher.Closed += (_, _) =>
         {
             _launcher = null;
             _closedLauncherDock = dock;
             _closedLauncherAnchor = topAnchor;
+            _closedLauncherSection = section;
             _launcherClosedAt = Environment.TickCount64;
         };
         launcher.PrepareGlass();
@@ -286,14 +311,34 @@ internal sealed class DockSession : IDisposable
         return pins.Concat(running).Concat(used).Append(new LauncherEntry("system:tasks", "Gerenciador de Tarefas — processos taskmgr", "Sistema", () => { DesktopCommands.TaskManager(); return Task.CompletedTask; })).DistinctBy(entry => entry.Id, DockLayout.Keys).ToArray();
     }
 
-    public void Start()
+    public void Start(Action? whenReady = null)
     {
         Refresh();
+        if (!_searchHotKey.TrySet(Preferences.SearchShortcut))
+            NotifySearchShortcutUnavailable();
         _tray.Visible = true;
         _refresh.Start();
         _trayPosition.Start();
         if (Preferences.ReplaceTaskbar)
             _ = StartReplacement();
+        _whenReady = whenReady;
+        NotifyReady();
+    }
+
+    private void NotifyReady()
+    {
+        if (_docks.Count == 0 || _whenReady is not { } ready)
+            return;
+        _whenReady = null;
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            if (_disposed)
+                return;
+            if (_docks.Count > 0)
+                ready();
+            else
+                _whenReady = ready;
+        });
     }
 
     public DockWindow? ForWindow(nint window)
@@ -380,6 +425,7 @@ internal sealed class DockSession : IDisposable
             dock.SetGameSuppressed(fullscreen);
             dock.RefreshIndicators(snapshot);
         }
+        NotifyReady();
     }
 
     internal void CloseLauncherAt(TopBarWindow bar)
@@ -542,6 +588,7 @@ internal sealed class DockSession : IDisposable
         _topBarStatus.Stop();
         _windowEvents.Dispose();
         _windowsKey.Dispose();
+        _searchHotKey.Dispose();
         _launcher?.Close();
         _options?.Close();
         _tray.Visible = false;

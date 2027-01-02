@@ -77,7 +77,7 @@
           </StackPanel>
         </Button>
         <Button x:Name="SearchButton" Style="{StaticResource BarButton}" Click="OnSearch"
-                ToolTip="Buscar aplicativos" AutomationProperties.Name="Buscar aplicativos">
+                ToolTip="Buscar apps, arquivos e pastas" AutomationProperties.Name="Buscar apps, arquivos e pastas">
           <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="SearchGlyph" Text="&#xE721;" Style="{StaticResource BarGlyph}" />
             <TextBlock x:Name="SearchLabel" Text="Buscar" Margin="6,0,0,0" />

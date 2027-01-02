@@ -221,6 +221,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <TextBlock x:Name="AppsHeading" Text="Pesquisar no computador" Foreground="#FFF0F6F7" FontWeight="SemiBold" FontSize="18" Margin="2,0,0,10" />
       <Grid x:Name="SearchRow" Grid.Row="1" Margin="0,0,0,8">
@@ -245,9 +246,17 @@
         <TextBlock x:Name="Placeholder" Text="Aplicativos, arquivos e pastas" Foreground="#FFABBDC5"
                    Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
       </Grid>
-      <TextBlock Grid.Row="2" x:Name="UsageHeading" Text="Mais usados primeiro" Foreground="#FFC3E9F4"
-                 FontSize="12" FontWeight="SemiBold" Margin="3,3,0,6" Visibility="Collapsed" />
-      <ListBox Grid.Row="3" x:Name="Results" AutomationProperties.Name="Aplicativos encontrados"
+      <StackPanel Grid.Row="2">
+        <TextBlock x:Name="UsageHeading" Text="Mais usados primeiro" Foreground="#FFC3E9F4"
+                   FontSize="12" FontWeight="SemiBold" Margin="3,3,0,6" Visibility="Collapsed" />
+        <WrapPanel x:Name="SearchFilters" Visibility="Collapsed" Margin="0,0,0,4">
+          <RadioButton Content="Todos" Tag="All" GroupName="SearchFilter" Style="{StaticResource QuickSetting}" IsChecked="True" Checked="OnSearchFilter" />
+          <RadioButton Content="Apps" Tag="Apps" GroupName="SearchFilter" Style="{StaticResource QuickSetting}" Checked="OnSearchFilter" />
+          <RadioButton Content="Arquivos" Tag="Files" GroupName="SearchFilter" Style="{StaticResource QuickSetting}" Checked="OnSearchFilter" />
+          <RadioButton Content="Pastas" Tag="Folders" GroupName="SearchFilter" Style="{StaticResource QuickSetting}" Checked="OnSearchFilter" />
+        </WrapPanel>
+      </StackPanel>
+      <ListBox Grid.Row="3" x:Name="Results" AutomationProperties.Name="Resultados da busca"
                BorderThickness="0" Background="Transparent" Foreground="#FFF0F6F7"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -310,14 +319,17 @@
                 <Image Source="{Binding Icon}" />
                 <Image Loaded="OnIconLoaded" DataContextChanged="OnIconEntryChanged" />
               </Grid>
-              <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#FFF1F6F7" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#FFF1F6F7"
+                         TextTrimming="CharacterEllipsis" ToolTip="{Binding Executable}" />
               <TextBlock Grid.Column="2" Text="{Binding Section}" Foreground="#FFD0DFE6" FontSize="11" Margin="8,1,0,0"/>
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock Grid.Row="3" x:Name="Empty" Text="Nenhum aplicativo encontrado" Visibility="Collapsed"
-                 Foreground="#FFABBDC5" Margin="3,12,0,0" />
+      <TextBlock Grid.Row="3" x:Name="Empty" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"
+                 Foreground="#FFABBDC5" Margin="3,12,0,0" TextWrapping="Wrap" IsHitTestVisible="False" />
+      <Button Grid.Row="4" x:Name="ExplorerSearch" Style="{StaticResource QuickSetting}" HorizontalAlignment="Left"
+              Content="Pesquisar no Explorador" Visibility="Collapsed" Click="OnExplorerSearch" />
       </Grid>
       <Border x:Name="ControlCard" Grid.Column="2" VerticalAlignment="Top" Background="#45161E28" BorderBrush="#467E91A3" BorderThickness="1"
               CornerRadius="14" Padding="9">
